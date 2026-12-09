@@ -5925,6 +5925,238 @@
       }
 
       let appFiles = [];
+      const pdfOriginalSources = new Map();
+
+      function readPdfSourceBase64(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1]);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function registerPdfRotation(page, deg) {
+        if (!page.pdfNative?.sourceId) return;
+        page.pdfNative = {
+          ...page.pdfNative,
+          rotation: ((page.pdfNative.rotation + deg) % 360 + 360) % 360,
+        };
+      }
+
+      function canExportOriginalPdf(pages) {
+        const first = pages[0]?.pdfNative;
+        if (!first?.sourceId || pages.length !== first.pageCount) return false;
+        return pages.every((page, index) => {
+          const state = page.pdfNative;
+          return state?.sourceId === first.sourceId &&
+            state.index === index && !state.rotation && !state.rasterEdited &&
+            !(page.shapes || []).length && !(page.signatures || []).length &&
+            JSON.stringify(page.texts || []) === state.originalTexts &&
+            JSON.stringify(page.annotations || []) === state.originalAnnotations;
+        });
+      }
+
+      async function preparePdfExports(groups) {
+        const sources = new Map();
+        const warnings = new Set();
+        const plans = [];
+
+        for (const pages of groups) {
+          for (const page of pages) {
+            const state = page.pdfNative;
+
+            if (state?.sourceId && !pdfOriginalSources.has(state.sourceId)) {
+              throw new Error("Falta el PDF original de una hoja. Vuelve a importarlo antes de guardar.");
+            }
+          }
+
+          if (canExportOriginalPdf(pages)) {
+            plans.push({
+              original: pdfOriginalSources.get(pages[0].pdfNative.sourceId)
+            });
+            continue;
+          }
+
+          const items = [];
+
+          for (const page of pages) {
+            const state = page.pdfNative;
+            let source = null;
+
+            if (state?.legacy) {
+              warnings.add("Hay hojas recuperadas de una versión anterior sin su PDF original.");
+            } else if (state?.sourceId) {
+              if (state.rasterEdited) {
+                warnings.add("Hay hojas PDF modificadas con filtros, recortes o capturas.");
+              } else {
+                if (!sources.has(state.sourceId)) {
+                  try {
+                    const doc = await PDFLib.PDFDocument.load(
+                      pdfOriginalSources.get(state.sourceId),
+                      { updateMetadata: false },
+                    );
+
+                    const hasForm = !!doc.catalog.get(PDFLib.PDFName.of("AcroForm"));
+                    const hasPerms = !!doc.catalog.get(PDFLib.PDFName.of("Perms"));
+
+                    sources.set(state.sourceId, { doc, hasForm, hasPerms });
+                  } catch (error) {
+                    console.warn("PDF no compatible con copia nativa:", error);
+                    sources.set(state.sourceId, null);
+                  }
+                }
+
+                const info = sources.get(state.sourceId);
+
+                if (!info) {
+                  warnings.add("Hay PDFs protegidos o incompatibles con la copia nativa.");
+                } else if (info.hasForm || info.hasPerms) {
+                  warnings.add("Hay PDFs con formularios o firmas digitales. El nuevo archivo no conservará la interactividad ni la validez de esas firmas.");
+                } else {
+                  source = info.doc;
+
+                  if (state.index < 0 || state.index >= source.getPageCount()) {
+                    throw new Error("La página original no coincide. Vuelve a importar el PDF.");
+                  }
+                }
+              }
+            }
+
+            items.push({ page, source });
+          }
+
+          plans.push({ items });
+        }
+
+        if (warnings.size) {
+          const accepted = await appConfirm(
+            Array.from(warnings).join("\n") +
+            "\n\nSolo esas hojas se exportarán como imágenes, sin texto seleccionable. Las demás conservarán su PDF original. ¿Deseas continuar?",
+            "⚠️ Exportación con hojas convertidas a imagen",
+          );
+
+          if (!accepted) return null;
+        }
+
+        return plans;
+      }
+
+      async function preparePdfLayerImages(page) {
+        await ensureStampImagesReady(page.texts);
+
+        for (const item of page.texts || []) {
+          if (item.isStamp && item.dataUrl) {
+            const img = stampImageCache[getStampImageCacheKey(item)];
+
+            if (!img || !img.complete || !img.naturalWidth) {
+              throw new Error("No se pudo cargar un sello de la hoja.");
+            }
+          }
+        }
+
+        await Promise.all((page.signatures || []).map(async (item) => {
+          if (!item.dataUrl) return;
+
+          const cached = sigImageCache[item.id];
+
+          if (cached?.complete && cached.naturalWidth && cached.src === item.dataUrl) return;
+
+          const img = new Image();
+
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = () => reject(new Error("No se pudo cargar una firma de la hoja."));
+            img.src = item.dataUrl;
+          });
+
+          sigImageCache[item.id] = img;
+        }));
+      }
+
+      async function buildPdfFromPlan(plan, quality) {
+        if (plan.original) {
+          return Uint8Array.from(atob(plan.original), (char) => char.charCodeAt(0));
+        }
+
+        const pdfDoc = await PDFLib.PDFDocument.create();
+
+        for (const { page, source } of plan.items) {
+          if (source) {
+            const state = page.pdfNative;
+            const [pdfPage] = await pdfDoc.copyPages(source, [state.index]);
+
+            pdfDoc.addPage(pdfPage);
+
+            const rotation = ((pdfPage.getRotation().angle + state.rotation) % 360 + 360) % 360;
+
+            if (state.rotation) {
+              pdfPage.setRotation(PDFLib.degrees(rotation));
+            }
+
+            if (!(page.texts || []).length && !(page.shapes || []).length && !(page.signatures || []).length) continue;
+
+            const overlay = document.createElement("canvas");
+            overlay.width = page.canvas.width;
+            overlay.height = page.canvas.height;
+
+            await preparePdfLayerImages(page);
+
+            renderPageLayers(overlay.getContext("2d"), page, 1);
+
+            const image = await pdfDoc.embedPng(overlay.toDataURL("image/png"));
+
+            const [left, bottom, right, top] = state.view;
+            const w = right - left;
+            const h = top - bottom;
+
+            const placement = {
+              0: { x: left, y: bottom, width: w, height: h },
+              90: { x: right, y: bottom, width: h, height: w },
+              180: { x: right, y: top, width: w, height: h },
+              270: { x: left, y: top, width: h, height: w },
+            }[rotation];
+
+            if (!placement) {
+              throw new Error("Rotación PDF no compatible.");
+            }
+
+            pdfPage.drawImage(image, {
+              ...placement,
+              rotate: PDFLib.degrees(rotation)
+            });
+
+          } else {
+            const canvas = document.createElement("canvas");
+            canvas.width = page.canvas.width;
+            canvas.height = page.canvas.height;
+
+            const ctx = canvas.getContext("2d");
+
+            ctx.drawImage(page.canvas, 0, 0);
+
+            await preparePdfLayerImages(page);
+
+            renderPageLayers(ctx, page, 1);
+
+            const image = quality >= 1
+              ? await pdfDoc.embedPng(canvas.toDataURL("image/png"))
+              : await pdfDoc.embedJpg(canvas.toDataURL("image/jpeg", quality));
+
+            const pdfPage = pdfDoc.addPage([canvas.width / 2, canvas.height / 2]);
+
+            pdfPage.drawImage(image, {
+              x: 0,
+              y: 0,
+              width: canvas.width / 2,
+              height: canvas.height / 2,
+            });
+          }
+        }
+
+        return pdfDoc.save();
+      }
+
       let currentEdit = { fIdx: null, pIdx: null };
       let dragSource = null;
       let currentDropTarget = null;
@@ -6833,6 +7065,9 @@
         if (!pageObj) return;
         pageObj._storageCanvasRef = null;
         pageObj._storageDataUrl = null;
+        if (pageObj.pdfNative?.sourceId) {
+          pageObj.pdfNative = { ...pageObj.pdfNative, rasterEdited: true };
+        }
       }
 
       function switchWorkspace(targetId) {
@@ -7053,6 +7288,10 @@
                   signatures: pageObj.signatures || [],
                   shapes: pageObj.shapes || [],
                   annotations: pageObj.annotations || [],
+                  pdfNative: pageObj.pdfNative || null,
+                  pdfWidthPt: pageObj.pdfWidthPt,
+                  pdfHeightPt: pageObj.pdfHeightPt,
+                  renderScale: pageObj.renderScale,
                   dataUrl: await getPageStorageDataUrl(pageObj),
                 });
               }
@@ -7071,9 +7310,21 @@
             });
           }
 
+          const sourceIds = new Set();
+          for (const ws of savedWorkspaces) {
+            for (const file of ws.files) {
+              for (const page of file.pages) {
+                if (page.pdfNative?.sourceId) sourceIds.add(page.pdfNative.sourceId);
+              }
+            }
+          }
           const dataToSave = {
             activeWorkspaceId: activeWorkspaceId,
             workspaces: savedWorkspaces,
+            pdfSources: Object.fromEntries(
+              [...sourceIds].filter((id) => pdfOriginalSources.has(id))
+                .map((id) => [id, pdfOriginalSources.get(id)]),
+            ),
           };
 
           try {
@@ -7101,10 +7352,12 @@
                 "No se pudo guardar el proyecto en el almacenamiento local:",
                 eLocalStorage,
               );
+              showGlobalToast("⚠️ No se pudo guardar la memoria local. No cierres Lion hasta exportar tus archivos.");
             }
           }
         } catch (error) {
           console.warn("No se pudo preparar el guardado del proyecto:", error);
+          showGlobalToast("⚠️ No se pudo preparar la memoria local del proyecto.");
         } finally {
           projectSaveInProgress = false;
 
@@ -7169,6 +7422,10 @@
           }
 
           workspaces = [];
+          pdfOriginalSources.clear();
+          for (const [id, data] of Object.entries(savedData.pdfSources || {})) {
+            pdfOriginalSources.set(id, data);
+          }
 
           for (const wsData of restoredWorkspaces) {
             const wsObj = { id: wsData.id, name: wsData.name, files: [] };
@@ -7196,6 +7453,12 @@
                     signatures: p.signatures || [],
                     shapes: p.shapes || [],
                     annotations: p.annotations || [],
+                    pdfNative: Object.prototype.hasOwnProperty.call(p, "pdfNative")
+                      ? p.pdfNative
+                      : { legacy: true },
+                    pdfWidthPt: p.pdfWidthPt,
+                    pdfHeightPt: p.pdfHeightPt,
+                    renderScale: p.renderScale,
                     _storageCanvasRef: canvas,
                     _storageDataUrl: p.dataUrl,
                   });
@@ -7258,6 +7521,7 @@
           workspaces = [{ id: "ws_default", name: "Área 1", files: [] }];
           activeWorkspaceId = "ws_default";
           appFiles = [];
+          pdfOriginalSources.clear();
 
           localStorage.removeItem("pdf_editor_project_data");
           localStorage.removeItem(WORKSPACE_NAMES_STORAGE_KEY);
@@ -7362,11 +7626,10 @@
 
             modal.showModal();
 
-            if (isConfirmation) {
-              cancelBtn.focus();
-            } else {
-              confirmBtn.focus();
-            }
+            // La acción principal queda seleccionada por defecto.
+            // Enter confirma o acepta el aviso.
+            // Escape conserva el comportamiento de cancelar.
+            confirmBtn.focus();
           });
         });
 
@@ -7384,22 +7647,177 @@
         });
       }
 
-      function appappAlert(message, title = "ℹ️ Aviso") {
+      function appAlert(message, title = "ℹ️ Aviso") {
         return openAppDialog(message, {
           title: title,
           confirmation: false,
         });
       }
 
-      // Evitar que los atajos de Lion actúen detrás del modal.
+      // ==========================================
+      // CONTROL UNIVERSAL DE ENTER EN MODALES
+      // Compatible con Google Sites e iframe
+      // ==========================================
+
+      const DEFAULT_MODAL_ACTIONS = {
+        "editor-modal": "btn-save-editor",
+        "placement-modal": "btn-confirm-placement",
+        "export-modal": "btn-confirm-export",
+        "folio-modal": "btn-confirm-folio",
+        "signature-modal": "btn-save-sig-studio",
+        "stamp-manager-modal": "btn-save-stamp",
+        "rename-manager-modal": null,
+        "batch-print-modal": null,
+        "manual-modal": null,
+        "import-mode-modal": "btn-import-combined",
+        "pdf-password-modal": "btn-confirm-pdf-password",
+        "delete-row-modal": "btn-confirm-delete-row",
+      };
+
+      function getDefaultModalButton(modal) {
+        if (!modal) return null;
+
+        const buttonId = DEFAULT_MODAL_ACTIONS[modal.id];
+
+        if (buttonId) {
+          return document.getElementById(buttonId);
+        }
+
+        const selectors = {
+          "rename-manager-modal":
+            'button[onclick="saveRenameConfiguration()"]',
+          "batch-print-modal":
+            'button[onclick="confirmBatchPrint()"]',
+          "manual-modal":
+            'button[onclick*="manual-modal"][class*="btn-success"]',
+        };
+
+        const selector = selectors[modal.id];
+
+        return selector ? modal.querySelector(selector) : null;
+      }
+
+      function getTopVisibleModal() {
+        const modals = Array.from(
+          document.querySelectorAll(".modal"),
+        );
+
+        return modals.reverse().find((modal) => {
+          const style = window.getComputedStyle(modal);
+
+          return (
+            style.display !== "none" &&
+            style.visibility !== "hidden"
+          );
+        }) || null;
+      }
+
       window.addEventListener(
         "keydown",
         (event) => {
-          const modal = document.getElementById("app-dialog");
+          const appDialog = document.getElementById("app-dialog");
 
-          if (modal && modal.open) {
+          // El diálogo universal tiene máxima prioridad.
+          if (appDialog && appDialog.open) {
             event.stopImmediatePropagation();
+
+            if (
+              event.key === "Enter" &&
+              !event.repeat &&
+              !event.isComposing &&
+              !event.ctrlKey &&
+              !event.altKey &&
+              !event.metaKey &&
+              !event.shiftKey
+            ) {
+              event.preventDefault();
+
+              const confirmButton = document.getElementById(
+                "app-dialog-confirm",
+              );
+
+              if (confirmButton && !confirmButton.disabled) {
+                confirmButton.click();
+              }
+            }
+
+            return;
           }
+
+          const activeModal = getTopVisibleModal();
+
+          if (!activeModal) return;
+
+          // Evitar que los atajos de Lion actúen detrás
+          // de cualquier modal abierto.
+          if (event.key !== "Enter") {
+            return;
+          }
+
+          if (
+            event.repeat ||
+            event.isComposing ||
+            event.ctrlKey ||
+            event.altKey ||
+            event.metaKey ||
+            event.shiftKey
+          ) {
+            return;
+          }
+
+          const activeElement = document.activeElement;
+
+          // Respetar los campos donde se escribe texto
+          // en varias líneas.
+          if (
+            activeElement &&
+            (
+              activeElement.tagName === "TEXTAREA" ||
+              activeElement.isContentEditable
+            )
+          ) {
+            return;
+          }
+
+          // No interrumpir los controles desplegables.
+          if (
+            activeElement &&
+            activeElement.tagName === "SELECT"
+          ) {
+            return;
+          }
+
+          // Dentro del editor PDF, Enter no debe guardar
+          // mientras se trabaja en campos de edición.
+          if (
+            activeModal.id === "editor-modal" &&
+            activeElement &&
+            (
+              activeElement.tagName === "INPUT" ||
+              activeElement.closest(
+                ".interactive-text-box, .interactive-reader-field",
+              )
+            )
+          ) {
+            return;
+          }
+
+          const defaultButton = getDefaultModalButton(activeModal);
+
+          if (
+            !defaultButton ||
+            defaultButton.disabled ||
+            window.getComputedStyle(defaultButton).display === "none"
+          ) {
+            return;
+          }
+
+          event.preventDefault();
+          event.stopImmediatePropagation();
+
+          // Ejecutar exactamente la misma acción
+          // que al hacer clic en el botón principal.
+          defaultButton.click();
         },
         true,
       );
@@ -8531,8 +8949,19 @@
             };
 
             syncReaderAnnotationsToTextState(pageObj);
+            pageObj.pdfNative = {
+              sourceId: fileObj.id,
+              index: i - 1,
+              pageCount: pdf.numPages,
+              view: [...page.view],
+              rotation: 0,
+              rasterEdited: false,
+              originalTexts: JSON.stringify(pageObj.texts || []),
+              originalAnnotations: JSON.stringify(pageObj.annotations || []),
+            };
             fileObj.pages.push(pageObj);
           }
+          pdfOriginalSources.set(fileObj.id, await readPdfSourceBase64(file));
           appFiles.push(fileObj);
         } else if (
           file.type.startsWith("image/") ||
@@ -10672,6 +11101,7 @@
           ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
 
           pageObj.canvas = tempCanvas;
+          registerPdfRotation(pageObj, deg);
         });
 
         renderThumbnails();
@@ -12029,62 +12459,36 @@
             return;
           }
 
-          showGlobalToast("⏳ Guardando lote de archivos, por favor espera...");
-          const { PDFDocument } = PDFLib;
+          try {
+            const files = appFiles.filter((file) => file.pages?.length);
+            const plans = await preparePdfExports(files.map((file) => file.pages));
 
-          for (let fIdx = 0; fIdx < appFiles.length; fIdx++) {
-            const fileObj = appFiles[fIdx];
-            if (!fileObj.pages || fileObj.pages.length === 0) continue;
-
-            const finalFileName = buildExportFileName(
-              fileObj.name,
-              clientInfo,
-            );
-
-            const pdfDoc = await PDFDocument.create();
-
-            for (const pageObj of fileObj.pages) {
-              const exportCanvas = document.createElement("canvas");
-              exportCanvas.width = pageObj.canvas.width;
-              exportCanvas.height = pageObj.canvas.height;
-              const ctx = exportCanvas.getContext("2d");
-
-              ctx.drawImage(pageObj.canvas, 0, 0);
-              await ensureStampImagesReady(pageObj.texts);
-              renderShapesToCanvasCtx(ctx, pageObj.shapes, 1);
-              renderSignaturesToCanvasCtx(
-                ctx,
-                pageObj.signatures,
-                1,
-              );
-              renderTextsToCanvasCtx(ctx, pageObj.texts, 1);
-
-              const imgDataUrl = exportCanvas.toDataURL("image/jpeg", 0.85);
-              const pdfImage = await pdfDoc.embedJpg(imgDataUrl);
-
-              const pdfPage = pdfDoc.addPage([
-                exportCanvas.width / 2,
-                exportCanvas.height / 2,
-              ]);
-              pdfPage.drawImage(pdfImage, {
-                x: 0,
-                y: 0,
-                width: exportCanvas.width / 2,
-                height: exportCanvas.height / 2,
-              });
+            if (!plans) {
+              showGlobalToast("Guardado de lote cancelado.");
+              return;
             }
 
-            const pdfBytes = await pdfDoc.save();
-            const blob = new Blob([pdfBytes], { type: "application/pdf" });
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = finalFileName + ".pdf";
-            link.click();
+            showGlobalToast("⏳ Guardando lote de archivos, por favor espera...");
 
-            await new Promise((r) => setTimeout(r, 400));
+            for (let i = 0; i < files.length; i++) {
+              const finalFileName = buildExportFileName(files[i].name, clientInfo);
+              const pdfBytes = await buildPdfFromPlan(plans[i], 0.85);
+              const blob = new Blob([pdfBytes], { type: "application/pdf" });
+
+              const link = document.createElement("a");
+              link.href = URL.createObjectURL(blob);
+              link.download = finalFileName + ".pdf";
+              link.click();
+
+              await new Promise((r) => setTimeout(r, 400));
+            }
+
+            showGlobalToast("✨ ¡Guardado en lote completado!");
+
+          } catch (error) {
+            console.error("Error al guardar lote:", error);
+            await appAlert(error.message || "No fue posible guardar el lote.", "⚠️ Guardado interrumpido");
           }
-
-          showGlobalToast("✨ ¡Guardado en lote completado!");
         });
       }
 
@@ -12151,53 +12555,27 @@
         }
 
         if (format === "pdf") {
-          const { PDFDocument } = PDFLib;
-          const pdfDoc = await PDFDocument.create();
+          try {
+            const plans = await preparePdfExports([pagesToExport]);
 
-          for (const pageObj of pagesToExport) {
-            const exportCanvas = document.createElement("canvas");
-            exportCanvas.width = pageObj.canvas.width;
-            exportCanvas.height = pageObj.canvas.height;
-            const ctx = exportCanvas.getContext("2d");
-
-            ctx.drawImage(pageObj.canvas, 0, 0);
-            await ensureStampImagesReady(pageObj.texts);
-            renderShapesToCanvasCtx(ctx, pageObj.shapes, 1);
-            renderSignaturesToCanvasCtx(
-              ctx,
-              pageObj.signatures,
-              1,
-            );
-            renderTextsToCanvasCtx(ctx, pageObj.texts, 1);
-
-            let pdfImage;
-            // Si se elige máxima calidad, incrusta PNG sin pérdidas. Si no, usa JPEG con nivel de compresión.
-            if (quality >= 1.0) {
-              const imgDataUrl = exportCanvas.toDataURL("image/png");
-              pdfImage = await pdfDoc.embedPng(imgDataUrl);
-            } else {
-              const imgDataUrl = exportCanvas.toDataURL("image/jpeg", quality);
-              pdfImage = await pdfDoc.embedJpg(imgDataUrl);
+            if (!plans) {
+              showGlobalToast("Exportación cancelada.");
+              return;
             }
 
-            const pdfPage = pdfDoc.addPage([
-              exportCanvas.width / 2,
-              exportCanvas.height / 2,
-            ]);
-            pdfPage.drawImage(pdfImage, {
-              x: 0,
-              y: 0,
-              width: exportCanvas.width / 2,
-              height: exportCanvas.height / 2,
-            });
-          }
+            const pdfBytes = await buildPdfFromPlan(plans[0], quality);
+            const blob = new Blob([pdfBytes], { type: "application/pdf" });
 
-          const pdfBytes = await pdfDoc.save();
-          const blob = new Blob([pdfBytes], { type: "application/pdf" });
-          const link = document.createElement("a");
-          link.href = URL.createObjectURL(blob);
-          link.download = exportName + ".pdf";
-          link.click();
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = exportName + ".pdf";
+            link.click();
+
+          } catch (error) {
+            console.error("Error al exportar PDF:", error);
+            await appAlert(error.message || "No fue posible exportar el PDF.", "⚠️ Exportación interrumpida");
+            return;
+          }
         } else {
           // Exportar Imágenes (Genera múltiples descargas secuenciales)
           for (let i = 0; i < pagesToExport.length; i++) {
@@ -15437,6 +15815,7 @@
           signatures: JSON.parse(JSON.stringify(pageObj.signatures || [])),
           shapes: JSON.parse(JSON.stringify(pageObj.shapes || [])),
           annotations: JSON.parse(JSON.stringify(pageObj.annotations || [])),
+          pdfNative: pageObj.pdfNative,
           filter: pageObj.filter,
           brightness: pageObj.brightness,
           contrast: pageObj.contrast
@@ -17678,6 +18057,7 @@
         ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
 
         pageObj.canvas = tempCanvas;
+        registerPdfRotation(pageObj, deg);
         editorCanvas.width = tempCanvas.width;
         editorCanvas.height = tempCanvas.height;
 
@@ -17887,6 +18267,7 @@
           );
 
           pageObj.canvas = resultCanvas;
+          markPageCanvasDirty(pageObj);
 
           stopDirectCrop();
           openEditor(currentEdit.fIdx, currentEdit.pIdx);
@@ -20620,6 +21001,7 @@
           pageObj.signatures = backup.signatures;
           pageObj.shapes = backup.shapes;
           pageObj.annotations = backup.annotations;
+          pageObj.pdfNative = backup.pdfNative;
           pageObj.filter = backup.filter;
           pageObj.brightness = backup.brightness;
           pageObj.contrast = backup.contrast;
