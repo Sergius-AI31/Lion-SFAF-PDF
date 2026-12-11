@@ -12838,7 +12838,12 @@
               const files = await promise;
               if (signal.aborted || job.stop) break;
               const bytes = files.reduce((sum, file) => sum + file.size, 0);
-              const formatted = formatExportSize(bytes);
+              const formatted = option
+                ? (bytes / 1024 ** 2).toLocaleString("es-MX", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 4,
+                  }) + " MB"
+                : formatExportSize(bytes);
 
               // Conserva los resultados chicos y la opción seleccionada.
               if (cachedBytes + bytes <= 48 * 1024 ** 2) {
