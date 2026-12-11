@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Lion SFAF PDF</title>
+    <script>
+      const APP_VERSION = "3.0";
+      document.addEventListener("DOMContentLoaded", () => {
+        document.querySelectorAll("[data-app-version]").forEach((element) => {
+          element.textContent = `Versión ${APP_VERSION}`;
+        });
+      });
+    </script>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -621,11 +629,30 @@
       /* Capa Overlay de Seleccion para Recorte */
       #crop-overlay {
         position: absolute;
+        box-sizing: border-box;
         border: 2px dashed #f38ba8;
         background: rgba(243, 139, 168, 0.15);
         display: none;
-        z-index: 25;
+        z-index: 1000001;
+        pointer-events: none;
+      }
+      #crop-overlay.is-selecting .crop-floating-bar {
+        display: none;
+      }
+      #crop-overlay .crop-floating-bar button {
         pointer-events: auto;
+      }
+      #crop-overlay .crop-floating-bar.place-inside {
+        top: 4px;
+        left: 4px;
+      }
+      #canvas-wrapper.capture-active #editor-canvas {
+        touch-action: none;
+        cursor: crosshair;
+      }
+      #canvas-wrapper.capture-active > :not(#editor-canvas, #crop-overlay),
+      #canvas-wrapper.capture-active > :not(#editor-canvas, #crop-overlay) * {
+        pointer-events: none !important;
       }
       .crop-floating-bar {
         position: absolute;
@@ -950,7 +977,12 @@
         padding: 20px;
       }
 
+      #editor-holder {
+        justify-content: flex-start;
+      }
       #canvas-wrapper {
+        flex: 0 0 auto;
+        margin-inline: auto;
         position: relative;
         display: inline-block;
         box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
@@ -1320,7 +1352,6 @@
       /* Cuadro Interactivo de Figura */
       .interactive-shape-box {
         position: absolute;
-        border: 2px dashed transparent;
         border-radius: 4px;
         z-index: 22;
         cursor: move;
@@ -1328,7 +1359,7 @@
         user-select: none;
       }
       .interactive-shape-box.active {
-        border: 2px dashed #89b4fa;
+        outline: 2px dashed #89b4fa;
       }
       .interactive-shape-box canvas {
         width: 100%;
@@ -1916,46 +1947,59 @@
 
       /* Barra adaptable del editor */
       #editor-modal .modal-content {
+        position: relative;
         gap: 8px;
       }
 
       #editor-modal .modal-toolbar.editor-toolbar-main {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
         width: 100%;
-        gap: 10px;
-        align-items: center;
-        align-content: center;
-        flex-wrap: wrap;
+        max-height: 45vh;
+        overflow: auto;
+        gap: 8px;
         padding: 10px;
       }
 
-      #editor-modal .editor-toolbar-main > button {
+      .editor-main-tools,
+      .editor-view-controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .editor-view-controls {
+        max-width: 100%;
+      }
+
+      .editor-main-tools > button,
+      .editor-primary-actions > button {
         flex: 0 0 auto;
         white-space: nowrap;
       }
 
-      /*
-       * El zoom usa un ancho compacto desde el inicio.
-       * Puede encogerse cuando falta espacio, pero conserva una barra
-       * deslizante suficientemente amplia para seguir siendo cómoda.
-       */
+      #editor-rotation-controls {
+        display: flex;
+        flex: 0 0 auto;
+        gap: 4px;
+      }
+
       #editor-modal .editor-zoom-control {
-        flex: 0 1 225px;
-        width: 225px;
-        min-width: 165px;
-        max-width: 225px;
+        flex: 0 1 202px;
+        width: 202px;
+        max-width: 100%;
         gap: 5px;
-        padding-left: 8px;
-        padding-right: 8px;
+        padding-inline: 8px;
         white-space: nowrap;
-        overflow: hidden;
       }
 
       #editor-modal .editor-zoom-control input[type="range"] {
-        flex: 1 1 80px;
-        width: auto;
-        min-width: 55px;
-        max-width: 110px;
+        flex: 1 1 76px;
+        min-width: 38px;
+        width: 0;
       }
 
       #editor-modal .editor-zoom-control #editor-zoom-val {
@@ -1969,44 +2013,31 @@
         white-space: nowrap;
       }
 
-      /*
-       * Mientras las acciones caben en la primera fila, conservan su
-       * posición y las subherramientas se muestran después, abajo.
-       */
       .editor-primary-actions {
-        order: 10;
         display: flex;
-        flex: 0 0 auto;
         align-items: center;
-        justify-content: flex-end;
-        gap: 10px;
-        margin-left: auto;
-        white-space: nowrap;
+        gap: 6px;
       }
 
-      .editor-primary-actions > button {
-        flex: 0 0 auto;
-        white-space: nowrap;
-      }
-
-      /*
-       * En condiciones normales las subherramientas ocupan la fila
-       * siguiente sin desplazar las acciones que ya caben arriba.
-       */
-      .editor-tool-options-row {
-        order: 20;
+      .editor-primary-actions.icons-only .editor-action-label {
         display: none;
-        flex: 1 1 100%;
-        width: auto;
+      }
+
+      #editor-modal .editor-primary-actions.icons-only > button,
+      #editor-modal #editor-rotation-controls > button {
+        width: 34px;
+        min-height: 32px;
+        padding: 5px;
+        justify-content: center;
+      }
+
+      .editor-tool-options-row {
+        grid-column: 1 / -1;
+        display: none;
         min-width: 0;
         align-items: center;
-        gap: 10px;
+        gap: 8px;
         flex-wrap: wrap;
-        padding: 0;
-        margin: 0;
-        background: transparent;
-        border: none;
-        border-radius: 0;
       }
 
       .editor-tool-options-row.has-active-panel {
@@ -2015,27 +2046,10 @@
         border-top: 1px solid #45475a;
       }
 
-      /*
-       * Cuando Guardar y Cancelar ya estaban abajo por falta de espacio,
-       * las subherramientas pasan delante de ellos y comparten esa fila.
-       */
-      .editor-toolbar-main.actions-wrapped
-        .editor-tool-options-row.has-active-panel {
-        order: 10;
-        flex: 1 1 520px;
-      }
-
-      .editor-toolbar-main.actions-wrapped
-        .editor-primary-actions {
-        order: 20;
-        margin-left: auto;
-        margin-top: 8px;
-      }
-
       .editor-tool-options-row > div {
+        flex-wrap: wrap;
         max-width: 100%;
         min-width: 0;
-        flex-wrap: wrap;
       }
 
       .editor-tool-options-row .zoom-control,
@@ -2043,6 +2057,79 @@
       .editor-tool-options-row #signature-tools,
       .editor-tool-options-row #direct-crop-panel {
         margin: 0;
+      }
+
+      #editor-holder {
+        min-height: 0;
+        isolation: isolate;
+      }
+
+      #editor-toast {
+        position: absolute;
+        z-index: 2;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: calc(100% - 40px);
+        margin: 0;
+        padding: 8px 12px;
+        border: 1px solid #45475a;
+        border-radius: 8px;
+        background: #232433;
+        color: #cdd6f4;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        text-align: center;
+        overflow-wrap: anywhere;
+        pointer-events: none;
+      }
+
+      #editor-modal :is(#shape-stroke-width, #pencil-width) {
+        color-scheme: dark;
+        background: #181825;
+        color: #cdd6f4;
+        border: 1px solid #45475a;
+        border-radius: 4px;
+        padding: 2px 4px;
+        font-size: 0.8rem;
+        cursor: text;
+      }
+
+      #editor-modal :is(#shape-stroke-width, #pencil-width):focus-visible {
+        outline: 2px solid #89b4fa;
+        outline-offset: 1px;
+      }
+
+      #shape-formatting-tools {
+        gap: 6px;
+      }
+
+      #shape-formatting-tools > :is(.zoom-control, .color-picker-wrapper) {
+        min-width: 0;
+        gap: 5px;
+        padding: 4px 6px;
+        font-size: 0.8rem;
+      }
+
+      #shape-formatting-tools > .color-picker-wrapper {
+        flex-wrap: wrap;
+      }
+
+      #shape-formatting-tools select {
+        padding: 4px 6px;
+        font: inherit;
+      }
+
+      #shape-formatting-tools .shape-color-preset {
+        flex-shrink: 0;
+        font-size: inherit;
+        white-space: nowrap;
+      }
+
+      #export-modal .modal-content {
+        max-width: calc(100vw - 24px);
+        max-height: calc(100vh - 24px);
+        overflow: auto;
       }
 
       #freehand-canvas {
@@ -2072,45 +2159,10 @@
       }
 
       @media (max-width: 1500px) {
-        #editor-modal .modal-toolbar.editor-toolbar-main {
-          gap: 8px;
-        }
-
-        #editor-modal .editor-toolbar-main > button,
+        #editor-modal .editor-main-tools > button,
         #editor-modal .editor-primary-actions > button {
-          padding-left: 10px;
-          padding-right: 10px;
-        }
-
-        #editor-modal .editor-zoom-control {
-          flex-basis: 210px;
-          width: 210px;
-          min-width: 165px;
-          max-width: 210px;
-        }
-      }
-
-      @media (max-width: 1250px) {
-        #editor-modal .editor-toolbar-main > button,
-        #editor-modal .editor-primary-actions > button {
-          padding-left: 9px;
-          padding-right: 9px;
+          padding-inline: 9px;
           font-size: 0.8rem;
-        }
-
-        #editor-modal .editor-zoom-control {
-          flex-basis: 185px;
-          width: 185px;
-          min-width: 160px;
-          max-width: 185px;
-        }
-
-        #editor-modal .editor-zoom-control input[type="range"] {
-          min-width: 55px;
-        }
-
-        .editor-tool-options-row {
-          flex-basis: 420px;
         }
       }
 
@@ -2122,35 +2174,30 @@
         }
 
         #editor-modal .modal-toolbar.editor-toolbar-main {
-          gap: 7px;
+          gap: 6px;
           padding: 8px;
         }
 
-        #editor-modal .editor-toolbar-main > button,
-        #editor-modal .editor-primary-actions > button {
+        #editor-modal .editor-main-tools,
+        #editor-modal .editor-view-controls {
+          gap: 6px;
+        }
+
+        #editor-modal .editor-main-tools > button {
           padding: 6px 8px;
           font-size: 0.78rem;
         }
 
         #editor-modal .editor-zoom-control {
-          flex-basis: 165px;
-          width: 165px;
-          min-width: 155px;
-          max-width: 165px;
+          flex-basis: 170px;
+          width: 170px;
           gap: 4px;
+          padding-inline: 6px;
           font-size: 0.78rem;
         }
 
         #editor-modal .editor-zoom-control input[type="range"] {
-          min-width: 50px;
-        }
-
-        .editor-tool-options-row {
-          flex: 1 1 100%;
-        }
-
-        .editor-primary-actions {
-          margin-left: auto;
+          min-width: 28px;
         }
       }
     </style>
@@ -2160,7 +2207,7 @@
       <div class="app-title-container">
         <svg class="lion-icon" width="28" height="28" fill="#89b4fa" version="1.1" id="Capa_1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 235.504 235.505" xml:space="preserve"><g id="SVGRepo_bgCarrier" stroke-width="0"></g><g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g><g id="SVGRepo_iconCarrier"> <g> <g> <path d="M167.602,102.492c1.799-10.772,3.854-37.784-15.726-56.052c-2.124-2.002-5.482-1.902-7.458,0.26 c-1.995,2.122-1.871,5.47,0.261,7.454c15.838,14.793,14.014,37.516,12.512,46.601c-4.661,27.985,10.303,50.428,25.863,62.109 c0.962,0.705,2.072,1.05,3.174,1.05c1.596,0,3.182-0.722,4.232-2.108c1.743-2.328,1.266-5.643-1.062-7.397 C176.302,144.586,163.699,125.799,167.602,102.492z"></path> <path d="M79.036,106.926c-0.886-2.645-2.825-4.615-5.47-5.542c-6.863-2.41-18.69,3.296-26.481,7.835 c-0.651-1.196-1.256-2.298-1.797-3.288c7.417-4.404,11.259-8.794,12.279-13.896c0.854-4.278-1.044-6.674-2.246-7.708 c-4.042-3.502-10.062-1.31-15.868,0.773c-1.715,0.621-3.288,1.25-4.354,1.401c-0.95,0.148-1.18-0.088-1.36-0.247 c-1.185-1.034-1.962-3.859-2.284-6.504l27.821-14.904c1.517-0.813,2.537-2.3,2.747-4.001c1.204-9.642,5.603-17.258,13.064-22.624 c13.102-9.445,32.233-9.992,41.881-8.057c2.868,0.635,5.647-1.271,6.217-4.13c0.584-2.863-1.271-5.643-4.127-6.217 c-9.909-2-33.052-2.479-50.135,9.828c-9.207,6.636-14.908,15.759-16.954,27.132L23.502,72.029 c-1.683,0.912-2.747,2.657-2.779,4.569c-0.03,2.021,0.086,12.359,6.061,17.603c2.713,2.369,6.151,3.32,9.896,2.741 c1.393-0.205,3.433-0.864,5.654-1.657c-1.759,1.224-3.979,2.511-6.612,3.815c-1.284,0.651-2.258,1.797-2.675,3.178 c-0.433,1.383-0.269,2.882,0.441,4.132c0.016,0.022,3.274,5.823,6.899,12.708c0.699,1.309,1.909,2.274,3.344,2.631 c1.413,0.4,2.954,0.148,4.208-0.657c8.211-5.316,17.835-9.674,21.408-9.794c2.316,8.103-0.886,14.639-31.895,36.419 c-13.103,9.201-43.797,30.749-36.285,77.736c0.425,2.601,2.661,4.448,5.213,4.448c0.275,0,0.555-0.017,0.84-0.064 c2.881-0.473,4.837-3.174,4.38-6.055c-5.714-35.679,12.93-54.108,31.911-67.441C74.607,134.516,84.65,123.768,79.036,106.926z"></path> <path d="M229.376,108.315c-21.909,3.573-33.795-26.698-43.4-50.971c-3.779-9.547-7.045-17.797-10.672-23.602 c-27.162-43.507-71.272-30.09-71.703-29.917c-2.779,0.882-4.32,3.849-3.43,6.628c0.886,2.787,3.853,4.324,6.624,3.43 c0.375-0.118,36.678-11.171,59.548,25.441c3.114,4.995,6.38,13.212,9.822,21.902c9.79,24.698,22.975,57.961,49.476,57.953 c1.743,0,3.551-0.142,5.422-0.44c2.874-0.471,4.829-3.178,4.376-6.06C234.966,109.798,232.198,107.924,229.376,108.315z"></path> <path d="M138.888,81.577c-0.732-2.809-3.603-4.456-6.443-3.759c-2.817,0.743-4.509,3.633-3.768,6.45 c0.064,0.246,6.12,24.076-7.163,51.145c-9.042,18.442-12.435,48.526,5.18,77.668c0.994,1.639,2.737,2.528,4.521,2.528 c0.93,0,1.863-0.232,2.729-0.761c2.485-1.507,3.291-4.737,1.796-7.25c-15.425-25.531-12.181-52.341-4.729-67.549 C146.022,109.503,139.189,82.701,138.888,81.577z"></path> <path d="M107.206,94.059c-2.853,0.503-4.761,3.244-4.282,6.099c0.034,0.207,3.25,21.225-21.267,48.324 c-11.013,12.183-44.565,49.259-25.992,82.569c0.974,1.73,2.771,2.713,4.626,2.713c0.861,0,1.747-0.225,2.557-0.666 c2.553-1.442,3.464-4.641,2.05-7.193c-10.017-17.961-1.97-40.959,24.602-70.33c28.309-31.302,24.022-56.264,23.82-57.306 C112.794,95.427,110.007,93.525,107.206,94.059z"></path> </g> </g> </g></svg>
         <h1>Lion SFAF PDF</h1>
-        <span class="app-version">Versión 2.9</span> 
+        <span class="app-version" data-app-version></span> 
       </div>
       <div class="header-tools">
         <button
@@ -2558,6 +2605,24 @@
                 <input type="color" id="shape-fill-color" value="#ffffff" title="Elegir color de relleno personalizado" />
               </span>
             </div>
+          </div>
+          <button type="button" id="tool-pencil" class="btn-secondary" aria-pressed="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 6l5 5M3 21l5-1L21 7l-5-5L3 15z"></path>
+            </svg>
+            Lápiz
+          </button>
+          <div id="pencil-tools" style="display: none; gap: 8px; align-items: center;">
+            <div class="color-picker-wrapper">
+              <button type="button" id="pencil-black" class="btn-secondary" style="color:#fff; background:#000;">Negro</button>
+              <button type="button" id="pencil-white" class="btn-secondary" style="color:#11111b; background:#fff;">Blanco</button>
+              <input type="color" id="pencil-color" value="#000000" aria-label="Color del lápiz" title="Elegir cualquier color" />
+              <button type="button" id="pencil-eyedropper" class="btn-secondary" aria-pressed="false">Gotero</button>
+            </div>
+            <label class="zoom-control" for="pencil-width">
+              Grosor
+              <input type="number" id="pencil-width" value="3" min="1" max="50" step="1" style="width:55px;" /> px
+            </label>
           </div>
           <button id="tool-filter" class="btn-secondary">
             <svg
@@ -3367,11 +3432,9 @@
           >Calidad y Compresión (PDF / JPG):
           <select id="export-quality">
             <option value="0.8">Normal (Equilibrada)</option>
-            <option value="1.0">Máxima Calidad (Sin compresión)</option>
-            <option value="0.5">Comprimida (Menor tamaño)</option>
-            <option value="0.2">
-              Ultra Comprimida (Extrema, baja calidad)
-            </option>
+            <option value="1.0">Máxima calidad</option>
+            <option value="0.5">Comprimida (Reduce imágenes)</option>
+            <option value="0.2">Ultra comprimida (Reduce más las imágenes)</option>
           </select>
         </label>
 
@@ -4195,7 +4258,7 @@
                   font-weight: bold;
                 "
               >
-                Versión 2.1
+                <span data-app-version></span>
               </span>
             </div>
 
@@ -4810,9 +4873,9 @@
                 </p>
 
                 <p style="margin-top: 8px">
-                  En modo <b style="color: #cdd6f4">Libre</b> puedes dibujar
-                  directamente sobre la hoja y utilizar
-                  <b style="color: #cdd6f4">Deshacer / Rehacer</b>.
+                  Con <b style="color: #cdd6f4">Lápiz</b> puedes dibujar sobre
+                  la hoja, elegir el color y el grosor en píxeles, tomar un color
+                  con el gotero y deshacer o rehacer trazos.
                 </p>
               </div>
             </div>
@@ -5957,7 +6020,7 @@
         });
       }
 
-      async function preparePdfExports(groups) {
+      async function preparePdfExports(groups, reportWarnings) {
         const sources = new Map();
         const warnings = new Set();
         const plans = [];
@@ -6030,13 +6093,14 @@
         }
 
         if (warnings.size) {
-          const accepted = await appConfirm(
-            Array.from(warnings).join("\n") +
-            "\n\nSolo esas hojas se exportarán como imágenes, sin texto seleccionable. Las demás conservarán su PDF original. ¿Deseas continuar?",
-            "⚠️ Exportación con hojas convertidas a imagen",
-          );
+          const message = Array.from(warnings).join("\n") +
+            "\n\nSolo esas hojas se exportarán como imágenes, sin texto seleccionable. Las demás conservarán su PDF original. ¿Deseas continuar?";
 
-          if (!accepted) return null;
+          if (reportWarnings) {
+            reportWarnings(message);
+          } else if (!(await appConfirm(message, "⚠️ Exportación con hojas convertidas a imagen"))) {
+            return null;
+          }
         }
 
         return plans;
@@ -6074,17 +6138,190 @@
         }));
       }
 
+      function getPdfCompression(quality) {
+        if (quality <= 0.2) return { maxSide: 1100, jpegQuality: 0.35 };
+        if (quality <= 0.5) return { maxSide: 1650, jpegQuality: 0.55 };
+        if (quality < 1) return { maxSide: 2300, jpegQuality: quality };
+        return null;
+      }
+
+      async function compressPdfImages(pdfDoc, options) {
+        const { PDFName, PDFRawStream, PDFNumber, PDFObjectCopier, PDFArray } = PDFLib;
+        const name = PDFName.of;
+        const objects = pdfDoc.context.enumerateIndirectObjects();
+        const masks = new Set();
+
+        for (const [, image] of objects) {
+          if (!(image instanceof PDFRawStream) || image.dict.lookup(name("Subtype")) !== name("Image")) continue;
+          for (const key of ["SMask", "Mask"]) {
+            const mask = image.dict.lookup(name(key));
+            if (mask instanceof PDFRawStream) masks.add(mask);
+          }
+        }
+
+        let worker;
+        let count = 0;
+
+        try {
+          for (const [ref, image] of objects) {
+            if (!(image instanceof PDFRawStream) || masks.has(image)) continue;
+            const dict = image.dict;
+            const filters = dict.lookup(name("Filter"));
+            const filter = filters instanceof PDFArray && filters.size() === 1
+              ? filters.lookup(0) : filters;
+            const space = dict.lookup(name("ColorSpace"));
+            const iccProfile = space instanceof PDFArray && space.size() === 2 &&
+              space.lookup(0) === name("ICCBased") ? space.lookup(1) : null;
+            const alternate = iccProfile?.dict?.lookup(name("Alternate"));
+            const hasRgbProfile = iccProfile instanceof PDFRawStream &&
+              iccProfile.dict.lookup(name("N"))?.asNumber?.() === 3 &&
+              (!alternate || alternate === name("DeviceRGB"));
+            if (dict.lookup(name("Subtype")) !== name("Image") ||
+                (filter !== name("DCTDecode") && filter !== name("FlateDecode")) ||
+                (space !== name("DeviceRGB") && space !== name("DeviceGray") && !hasRgbProfile) ||
+                dict.lookup(name("BitsPerComponent"))?.asNumber?.() !== 8 ||
+                ["ImageMask", "SMask", "Mask", "SMaskInData", "Alternates"].some((key) => dict.has(name(key))) ||
+                image.getContentsSize() < 32 * 1024) continue;
+
+            const width = dict.lookup(name("Width"))?.asNumber?.();
+            const height = dict.lookup(name("Height"))?.asNumber?.();
+            if (!(width > 0 && height > 0 && width * height <= 25000000)) continue;
+
+            const factor = Math.min(1, options.maxSide / Math.max(width, height));
+            const targetWidth = Math.max(1, Math.round(width * factor));
+            const targetHeight = Math.max(1, Math.round(height * factor));
+            const canvas = document.createElement("canvas");
+            canvas.width = targetWidth;
+            canvas.height = targetHeight;
+            let task;
+
+            try {
+              // PDF.js interpreta la imagen original, incluidos los predictores de Flate.
+              const temp = await PDFLib.PDFDocument.create();
+              const page = temp.addPage([targetWidth, targetHeight]);
+              const copy = PDFObjectCopier.for(pdfDoc.context, temp.context).copy(image);
+              copy.dict.delete(name("OC"));
+              const key = page.node.newXObject("Image", temp.context.register(copy));
+              page.pushOperators(
+                PDFLib.pushGraphicsState(),
+                PDFLib.scale(targetWidth, targetHeight),
+                PDFLib.drawObject(key),
+                PDFLib.popGraphicsState(),
+              );
+
+              worker ||= new pdfjsLib.PDFWorker();
+              task = pdfjsLib.getDocument({
+                data: await temp.save(),
+                worker,
+                stopAtErrors: true,
+                isEvalSupported: false,
+              });
+
+              const pdf = await task.promise;
+              const imagePage = await pdf.getPage(1);
+              const ctx = canvas.getContext("2d");
+              await imagePage.render({
+                canvasContext: ctx,
+                viewport: imagePage.getViewport({ scale: 1 }),
+                background: "rgba(0,0,0,0)",
+              }).promise;
+
+              if (ctx.getImageData(targetWidth >> 1, targetHeight >> 1, 1, 1).data[3] !== 255) continue;
+
+              const jpeg = await new Promise((resolve) =>
+                canvas.toBlob(resolve, "image/jpeg", options.jpegQuality),
+              );
+              if (jpeg?.type !== "image/jpeg" || jpeg.size >= image.getContentsSize()) continue;
+
+              const replacement = dict.clone();
+              ["Decode", "DecodeParms", "Length"].forEach((key) => replacement.delete(name(key)));
+              replacement.set(name("Filter"), name("DCTDecode"));
+              if (space === name("DeviceGray")) replacement.set(name("ColorSpace"), name("DeviceRGB"));
+              replacement.set(name("Width"), PDFNumber.of(targetWidth));
+              replacement.set(name("Height"), PDFNumber.of(targetHeight));
+              pdfDoc.context.assign(ref, PDFRawStream.of(replacement, new Uint8Array(await jpeg.arrayBuffer())));
+              count++;
+            } catch (error) {
+              console.warn("Se conservó una imagen PDF que no pudo comprimirse.", error);
+            } finally {
+              if (task) await task.destroy().catch(() => {});
+              canvas.width = canvas.height = 0;
+            }
+          }
+        } finally {
+          worker?.destroy();
+        }
+
+        return count;
+      }
+
+      async function copyNativePdfPages(pdfDoc, items) {
+        const groups = new Map();
+        const copies = new Map();
+
+        for (const item of items) {
+          if (!item.source) continue;
+          if (!groups.has(item.source)) groups.set(item.source, []);
+          groups.get(item.source).push(item);
+        }
+
+        for (const [source, group] of groups) {
+          const indices = new Set();
+          const unique = [];
+
+          for (const item of group) {
+            const index = item.page.pdfNative.index;
+            if (indices.has(index)) {
+              const [copy] = await pdfDoc.copyPages(source, [index]);
+              copies.set(item, copy);
+            } else {
+              indices.add(index);
+              unique.push(item);
+            }
+          }
+
+          const pages = await pdfDoc.copyPages(source, [...indices]);
+          unique.forEach((item, index) => copies.set(item, pages[index]));
+        }
+
+        return copies;
+      }
+
       async function buildPdfFromPlan(plan, quality) {
+        const compression = getPdfCompression(quality);
+
         if (plan.original) {
-          return Uint8Array.from(atob(plan.original), (char) => char.charCodeAt(0));
+          const original = Uint8Array.from(atob(plan.original), (char) => char.charCodeAt(0));
+          if (!compression) return original;
+
+          try {
+            const doc = await PDFLib.PDFDocument.load(original, { updateMetadata: false });
+            const name = PDFLib.PDFName.of;
+            const hasSignature = doc.context.enumerateIndirectObjects().some(([, obj]) =>
+              obj instanceof PDFLib.PDFDict && obj.lookup(name("Type")) === name("Sig"),
+            );
+
+            if (doc.catalog.has(name("AcroForm")) || doc.catalog.has(name("Perms")) || hasSignature) return original;
+            if (!(await compressPdfImages(doc, compression))) return original;
+
+            const compressed = await doc.save({ updateFieldAppearances: false });
+            if (compressed.length < original.length) return compressed;
+          } catch (error) {
+            console.warn("Se conservó el archivo PDF original.", error);
+          }
+          return original;
         }
 
         const pdfDoc = await PDFLib.PDFDocument.create();
+        const nativePages = await copyNativePdfPages(pdfDoc, plan.items);
 
-        for (const { page, source } of plan.items) {
+        if (compression && nativePages.size) await compressPdfImages(pdfDoc, compression);
+
+        for (const item of plan.items) {
+          const { page, source } = item;
           if (source) {
             const state = page.pdfNative;
-            const [pdfPage] = await pdfDoc.copyPages(source, [state.index]);
+            const pdfPage = nativePages.get(item);
 
             pdfDoc.addPage(pdfPage);
 
@@ -6097,12 +6334,17 @@
             if (!(page.texts || []).length && !(page.shapes || []).length && !(page.signatures || []).length) continue;
 
             const overlay = document.createElement("canvas");
-            overlay.width = page.canvas.width;
-            overlay.height = page.canvas.height;
+            const scale = compression
+              ? Math.min(1, compression.maxSide / Math.max(page.canvas.width, page.canvas.height))
+              : 1;
+            overlay.width = Math.max(1, Math.round(page.canvas.width * scale));
+            overlay.height = Math.max(1, Math.round(page.canvas.height * scale));
 
             await preparePdfLayerImages(page);
 
-            renderPageLayers(overlay.getContext("2d"), page, 1);
+            const overlayCtx = overlay.getContext("2d");
+            overlayCtx.scale(overlay.width / page.canvas.width, overlay.height / page.canvas.height);
+            renderPageLayers(overlayCtx, page, 1);
 
             const image = await pdfDoc.embedPng(overlay.toDataURL("image/png"));
 
@@ -6127,29 +6369,37 @@
             });
 
           } else {
+            const { width, height } = page.canvas;
+            const renderScale = page.renderScale > 0 ? page.renderScale : 2;
+            const pageWidth = Math.abs(page.pdfWidthPt * renderScale - width) <= 1
+              ? page.pdfWidthPt : width / renderScale;
+            const pageHeight = Math.abs(page.pdfHeightPt * renderScale - height) <= 1
+              ? page.pdfHeightPt : height / renderScale;
+            const scale = compression ? Math.min(1, compression.maxSide / Math.max(width, height)) : 1;
             const canvas = document.createElement("canvas");
-            canvas.width = page.canvas.width;
-            canvas.height = page.canvas.height;
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
 
             const ctx = canvas.getContext("2d");
-
+            ctx.scale(canvas.width / width, canvas.height / height);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, width, height);
             ctx.drawImage(page.canvas, 0, 0);
 
             await preparePdfLayerImages(page);
-
             renderPageLayers(ctx, page, 1);
 
             const image = quality >= 1
               ? await pdfDoc.embedPng(canvas.toDataURL("image/png"))
-              : await pdfDoc.embedJpg(canvas.toDataURL("image/jpeg", quality));
+              : await pdfDoc.embedJpg(canvas.toDataURL("image/jpeg", compression?.jpegQuality ?? quality));
 
-            const pdfPage = pdfDoc.addPage([canvas.width / 2, canvas.height / 2]);
+            const pdfPage = pdfDoc.addPage([pageWidth, pageHeight]);
 
             pdfPage.drawImage(image, {
               x: 0,
               y: 0,
-              width: canvas.width / 2,
-              height: canvas.height / 2,
+              width: pageWidth,
+              height: pageHeight,
             });
           }
         }
@@ -8248,7 +8498,10 @@
       }
 
       async function openPdfDocumentWithPassword(arrayBuffer, fileName) {
-        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+        const loadingTask = pdfjsLib.getDocument({
+          data: arrayBuffer,
+          isEvalSupported: false,
+        });
         let cancelledByUser = false;
 
         loadingTask.onPassword = (updatePassword, reason) => {
@@ -9183,17 +9436,24 @@
           const w = item.width * scaleFactor;
           const h = item.height * scaleFactor;
 
-          if (sigImageCache[item.id]) {
+          const drawSignature = (img) => {
+            ctx.save();
             try {
-              ctx.drawImage(sigImageCache[item.id], x, y, w, h);
-            } catch (e) {}
+              ctx.translate(x + w / 2, y + h / 2);
+              ctx.rotate((item.rotation || 0) * Math.PI / 180);
+              ctx.drawImage(img, -w / 2, -h / 2, w, h);
+            } finally {
+              ctx.restore();
+            }
+          };
+          const cached = sigImageCache[item.id];
+          if (cached?.complete && cached.naturalWidth && cached.src === item.dataUrl) {
+            drawSignature(cached);
           } else {
             const img = new Image();
             img.onload = () => {
               sigImageCache[item.id] = img;
-              try {
-                ctx.drawImage(img, x, y, w, h);
-              } catch (e) {}
+              drawSignature(img);
             };
             img.src = item.dataUrl;
           }
@@ -11084,25 +11344,7 @@
             : `Girar ${targets.length} hojas`,
         );
 
-        targets.forEach((pageObj) => {
-          const srcCanvas = pageObj.canvas;
-          const tempCanvas = document.createElement("canvas");
-          if (Math.abs(deg) === 90 || Math.abs(deg) === 270) {
-            tempCanvas.width = srcCanvas.height;
-            tempCanvas.height = srcCanvas.width;
-          } else {
-            tempCanvas.width = srcCanvas.width;
-            tempCanvas.height = srcCanvas.height;
-          }
-
-          const ctx = tempCanvas.getContext("2d");
-          ctx.translate(tempCanvas.width / 2, tempCanvas.height / 2);
-          ctx.rotate((deg * Math.PI) / 180);
-          ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
-
-          pageObj.canvas = tempCanvas;
-          registerPdfRotation(pageObj, deg);
-        });
+        targets.forEach((pageObj) => rotatePageAndLayers(pageObj, deg));
 
         renderThumbnails();
         showGlobalToast(
@@ -12493,124 +12735,222 @@
       }
 
       // Lógica de Modal de Exportación Unificada
-      let currentExportTarget = null; // null = todo el proyecto, número = fIdx específico
+      const exportModal = document.getElementById("export-modal");
+      const exportFormat = document.getElementById("export-format");
+      const exportQuality = document.getElementById("export-quality");
+      const exportQualityLabel = exportQuality.closest("label");
+      const exportSizeStatus = document.createElement("p");
+      exportSizeStatus.setAttribute("role", "status");
+      exportSizeStatus.style.cssText = "font-size: .8rem; color: #a6adc8; margin: 8px 0 0";
+      exportQualityLabel.after(exportSizeStatus);
+      const qualityLabels = {
+        "0.8": "Normal",
+        "1.0": "Máxima calidad",
+        "0.5": "Comprimida",
+        "0.2": "Ultra comprimida",
+      };
+      const exportQualities = Array.from(exportQuality.options, (option) => ({
+        option,
+        label: qualityLabels[option.value] || option.textContent.trim(),
+        value: option.value,
+      }));
+      let exportSession = null;
+      let exportPreviewWork = Promise.resolve();
 
-      function openExportModal(fIdx = null) {
-        let totalPages = appFiles.reduce((acc, f) => acc + f.pages.length, 0);
-        if (fIdx !== null && (!appFiles[fIdx] || !appFiles[fIdx].pages.length))
-          return;
-        if (fIdx === null && totalPages === 0) {
-          appAlert("Agrega al menos una página para exportar.");
-          return;
+      function formatExportSize(bytes) {
+        const unit = bytes < 1024 ? 0 : bytes < 1024 ** 2 ? 1 : 2;
+        return (bytes / 1024 ** unit).toLocaleString("es-MX", {
+          maximumFractionDigits: 2,
+        }) + " " + ["B", "KB", "MB"][unit];
+      }
+
+      function getModalPdfPlan(session) {
+        session.plan ||= preparePdfExports([session.pages], (warning) => {
+          session.warning = warning;
+        }).then(([plan]) => plan);
+        return session.plan;
+      }
+
+      async function buildExportFiles(session, format, quality, signal) {
+        if (format === "pdf") {
+          const plan = await getModalPdfPlan(session);
+          signal?.throwIfAborted();
+          const bytes = await buildPdfFromPlan(plan, quality);
+          signal?.throwIfAborted();
+          return [new Blob([bytes], { type: "application/pdf" })];
         }
-        currentExportTarget = fIdx;
 
-        const fileNameInput = document.getElementById("export-file-name");
+        const files = [];
+        const mime = format === "png" ? "image/png" : "image/jpeg";
 
-        promptClientInfoIfNeeded((clientInfo, shouldContinue) => {
-          if (!shouldContinue) {
-            currentExportTarget = null;
-            return;
+        for (const page of session.pages) {
+          signal?.throwIfAborted();
+          await preparePdfLayerImages(page);
+          signal?.throwIfAborted();
+          const canvas = document.createElement("canvas");
+          canvas.width = page.canvas.width;
+          canvas.height = page.canvas.height;
+
+          try {
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(page.canvas, 0, 0);
+            renderPageLayers(ctx, page, 1);
+
+            const file = await new Promise((resolve) => canvas.toBlob(resolve, mime, quality));
+            if (!file || file.type !== mime) throw new Error("No se pudo generar una de las imágenes.");
+            files.push(file);
+          } finally {
+            canvas.width = canvas.height = 0;
+          }
+        }
+
+        return files;
+      }
+
+      function startExportPreview() {
+        const session = exportSession;
+        if (!session) return;
+        session.job?.controller.abort();
+
+        const format = exportFormat.value;
+        const job = { format, controller: new AbortController(), cache: new Map(), active: null, stop: false };
+        session.job = job;
+        const { signal } = job.controller;
+        const isPng = format === "png";
+        exportQualityLabel.style.display = isPng ? "none" : "flex";
+        exportQualities.forEach(({ option, label }) => {
+          option.textContent = isPng ? label : label + " · Calculando…";
+        });
+        exportSizeStatus.textContent = "Calculando el tamaño de la descarga…";
+
+        exportPreviewWork = exportPreviewWork.then(async () => {
+          const pending = new Set(isPng ? ["png"] : exportQualities.map(({ value }) => value));
+          let cachedBytes = 0;
+          while (pending.size && !signal.aborted && !job.stop) {
+            const key = pending.has(exportQuality.value) ? exportQuality.value : pending.values().next().value;
+            pending.delete(key);
+            const option = exportQualities.find(({ value }) => value === key);
+            const promise = buildExportFiles(session, format, Number(key), signal);
+            job.active = { key, promise };
+            try {
+              const files = await promise;
+              if (signal.aborted || job.stop) break;
+              const bytes = files.reduce((sum, file) => sum + file.size, 0);
+              const formatted = formatExportSize(bytes);
+
+              // Conserva los resultados chicos y la opción seleccionada.
+              if (cachedBytes + bytes <= 48 * 1024 ** 2) {
+                job.cache.set(key, files);
+                cachedBytes += bytes;
+              } else if (isPng || key === exportQuality.value) {
+                job.cache.clear();
+                job.cache.set(key, files);
+                cachedBytes = bytes;
+              }
+
+              if (option) {
+                option.option.textContent = option.label + " · " + formatted;
+              } else {
+                exportSizeStatus.textContent = "Tamaño total PNG: " + formatted;
+              }
+            } catch (error) {
+              if (signal.aborted || job.stop) break;
+              console.warn("No se pudo calcular el tamaño de exportación.", error);
+              if (option) {
+                option.option.textContent = option.label + " · Sin cálculo";
+              } else {
+                exportSizeStatus.textContent = "No se pudo calcular el tamaño PNG.";
+              }
+            } finally {
+              job.active = null;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 0));
           }
 
-          if (fIdx === null) {
-            fileNameInput.value = buildExportFileName(
-              "expediente_completo",
-              clientInfo,
-            );
-          } else {
-            fileNameInput.value = buildExportFileName(
-              appFiles[fIdx].name,
-              clientInfo,
-            );
+          if (!signal.aborted && !job.stop && !isPng) {
+            exportSizeStatus.textContent = format === "jpg"
+              ? "Los tamaños indican el total de las imágenes JPG."
+              : "Los tamaños corresponden al PDF que se descarga.";
           }
-
-          document.getElementById("export-modal").style.display = "flex";
         });
       }
 
+      function openExportModal(fIdx = null) {
+        const file = fIdx === null ? null : appFiles[fIdx];
+        const pages = fIdx === null ? appFiles.flatMap((item) => item.pages) : [...(file?.pages || [])];
+        if (!pages.length) {
+          if (fIdx === null) appAlert("Agrega al menos una página para exportar.");
+          return;
+        }
+
+        promptClientInfoIfNeeded((clientInfo, shouldContinue) => {
+          if (!shouldContinue) return;
+          exportSession?.job?.controller.abort();
+          exportSession = { pages, plan: null, warning: "" };
+          document.getElementById("export-file-name").value = buildExportFileName(
+            file ? file.name : "expediente_completo",
+            clientInfo,
+          );
+          exportModal.style.display = "flex";
+          startExportPreview();
+        });
+      }
+
+      exportFormat.onchange = startExportPreview;
       document.getElementById("btn-cancel-export").onclick = () => {
-        document.getElementById("export-modal").style.display = "none";
+        exportSession?.job?.controller.abort();
+        exportSession = null;
+        exportModal.style.display = "none";
       };
 
       document.getElementById("btn-confirm-export").onclick = async () => {
-        document.getElementById("export-modal").style.display = "none";
-        const format = document.getElementById("export-format").value;
-        const quality = parseFloat(
-          document.getElementById("export-quality").value,
-        );
-        const userFileName = document
-          .getElementById("export-file-name")
-          .value.trim();
+        const session = exportSession;
+        if (!session) return;
+        exportSession = null;
+        exportModal.style.display = "none";
+
+        const job = session.job;
+        const previewWork = exportPreviewWork;
+        const format = exportFormat.value;
+        const key = format === "png" ? "png" : exportQuality.value;
+        const exportName = document.getElementById("export-file-name").value.trim() || "expediente_completo";
+        const inProgress = job.format === format && job.active?.key === key;
+        const prepared = job.format === format && (job.cache.get(key) || (inProgress && job.active.promise));
+        job.stop = true;
+        if (!inProgress) job.controller.abort();
 
         showGlobalToast("⏳ Procesando documento, por favor espera...");
-
-        let pagesToExport = [];
-        let exportName = userFileName || "expediente_completo";
-
-        if (currentExportTarget === null) {
-          appFiles.forEach((f) => pagesToExport.push(...f.pages));
-        } else {
-          pagesToExport = appFiles[currentExportTarget].pages;
-        }
-
-        if (format === "pdf") {
-          try {
-            const plans = await preparePdfExports([pagesToExport]);
-
-            if (!plans) {
+        try {
+          if (format === "pdf") {
+            await getModalPdfPlan(session);
+            if (session.warning && !(await appConfirm(session.warning, "⚠️ Exportación con hojas convertidas a imagen"))) {
+              job.controller.abort();
               showGlobalToast("Exportación cancelada.");
               return;
             }
-
-            const pdfBytes = await buildPdfFromPlan(plans[0], quality);
-            const blob = new Blob([pdfBytes], { type: "application/pdf" });
-
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = exportName + ".pdf";
-            link.click();
-
-          } catch (error) {
-            console.error("Error al exportar PDF:", error);
-            await appAlert(error.message || "No fue posible exportar el PDF.", "⚠️ Exportación interrumpida");
-            return;
           }
-        } else {
-          // Exportar Imágenes (Genera múltiples descargas secuenciales)
-          for (let i = 0; i < pagesToExport.length; i++) {
-            const pageObj = pagesToExport[i];
-            const exportCanvas = document.createElement("canvas");
-            exportCanvas.width = pageObj.canvas.width;
-            exportCanvas.height = pageObj.canvas.height;
-            const ctx = exportCanvas.getContext("2d");
-            ctx.fillStyle = "#FFFFFF";
-            ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
-            ctx.drawImage(pageObj.canvas, 0, 0);
-            await ensureStampImagesReady(pageObj.texts);
-            renderShapesToCanvasCtx(ctx, pageObj.shapes, 1);
-            renderSignaturesToCanvasCtx(
-              ctx,
-              pageObj.signatures,
-              1,
-            );
-            renderTextsToCanvasCtx(ctx, pageObj.texts, 1);
 
-            const mime = format === "png" ? "image/png" : "image/jpeg";
-            const q = format === "png" ? undefined : quality;
+          if (!prepared) await previewWork;
+          const files = prepared ? await prepared : await buildExportFiles(session, format, Number(key));
 
-            const imgDataUrl = exportCanvas.toDataURL(mime, q);
+          for (let i = 0; i < files.length; i++) {
             const link = document.createElement("a");
-            link.href = imgDataUrl;
-            link.download = `${exportName}_pag_${i + 1}.${format}`;
+            const url = URL.createObjectURL(files[i]);
+            link.href = url;
+            link.download = format === "pdf" ? exportName + ".pdf" : `${exportName}_pag_${i + 1}.${format}`;
             link.click();
-
-            await new Promise((r) => setTimeout(r, 400)); // Pausa para no saturar al navegador en descargas múltiples
+            setTimeout(() => URL.revokeObjectURL(url), 30000);
+            if (i + 1 < files.length) await new Promise((resolve) => setTimeout(resolve, 400));
           }
+
+          const total = files.reduce((sum, file) => sum + file.size, 0);
+          showGlobalToast("✓ Exportación completada · " + formatExportSize(total));
+        } catch (error) {
+          console.error("Error al exportar:", error);
+          await appAlert(error.message || "No fue posible exportar el documento.", "⚠️ Exportación interrumpida");
         }
-        showGlobalToast(
-          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> ¡Exportación completada!',
-        );
       };
 
       // --- MODAL 1: EDITOR DE TEXTOS TRANSPARENTES Y CAPTURA ---
@@ -12646,23 +12986,17 @@
       }
 
       function getEditorPointerPosition(event) {
-        const wrapperRect = canvasWrapper.getBoundingClientRect();
-
+        const rect = editorCanvas.getBoundingClientRect();
+        const scale = getEditorViewScale();
+        const width = editorCanvas.width * scale;
+        const height = editorCanvas.height * scale;
         return {
-          x: Math.max(
-            0,
-            Math.min(
-              canvasWrapper.clientWidth,
-              event.clientX - wrapperRect.left,
-            ),
-          ),
-          y: Math.max(
-            0,
-            Math.min(
-              canvasWrapper.clientHeight,
-              event.clientY - wrapperRect.top,
-            ),
-          ),
+          x: rect.width > 0
+            ? Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * width
+            : 0,
+          y: rect.height > 0
+            ? Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) * height
+            : 0,
         };
       }
 
@@ -12809,9 +13143,7 @@
         true,
       );
 
-      let isSelecting = false;
       let isCropToolActive = false;
-      let startX, startY, endX, endY;
 
       function showToast(msg) {
         editorToast.innerText = msg;
@@ -12825,6 +13157,7 @@
         isCropToolActive =
           typeof active === "boolean" ? active : !isCropToolActive;
         const toolCropBtn = document.getElementById("tool-crop");
+        canvasWrapper.classList.toggle("capture-active", isCropToolActive);
         if (isCropToolActive) {
           toolCropBtn.classList.add("btn-tool-active");
           showToast(
@@ -13850,6 +14183,7 @@
           createShapeBoxDOM({
             id: item.id,
             type: item.type,
+            focus: false,
             lineType: item.lineType,
             x: item.x * viewScale,
             y: item.y * viewScale,
@@ -13927,12 +14261,8 @@
             p2yAbs,
           );
         } else {
-          const minShapeSize = 15 * getEditorViewScale();
-
-          shapeBox.style.width =
-            Math.max(minShapeSize, Math.abs(w)) + "px";
-          shapeBox.style.height =
-            Math.max(minShapeSize, Math.abs(h)) + "px";
+          shapeBox.style.width = Math.max(1, Math.abs(w)) + "px";
+          shapeBox.style.height = Math.max(1, Math.abs(h)) + "px";
           shapeBox.style.left =
             (data.x !== undefined
               ? data.x
@@ -14118,11 +14448,17 @@
           isResizing = true;
           rStartX = e.clientX;
           rStartY = e.clientY;
-          rInitW = shapeBox.offsetWidth;
-          rInitH = shapeBox.offsetHeight;
+          rInitW = parseFloat(shapeBox.style.width);
+          rInitH = parseFloat(shapeBox.style.height);
+          const initialLeft = parseFloat(shapeBox.style.left);
+          const initialTop = parseFloat(shapeBox.style.top);
 
           const onRMove = (me) => {
             if (!isResizing) return;
+            if (!(me.buttons & 1)) {
+              onRUp();
+              return;
+            }
             const dx = me.clientX - rStartX;
             const dy = me.clientY - rStartY;
             const rad = (parseFloat(shapeBox.dataset.rotation) || 0) * (Math.PI / 180);
@@ -14130,8 +14466,17 @@
             const localDy = -dx * Math.sin(rad) + dy * Math.cos(rad);
             const minShapeSize = 15 * getEditorViewScale();
 
-            const newW = Math.max(minShapeSize, rInitW + localDx);
-            const newH = Math.max(minShapeSize, rInitH + localDy);
+            const newW = Math.max(Math.min(minShapeSize, rInitW), rInitW + localDx);
+            const newH = Math.max(Math.min(minShapeSize, rInitH), rInitH + localDy);
+            const halfWidthChange = (newW - rInitW) / 2;
+            const halfHeightChange = (newH - rInitH) / 2;
+            const cosine = Math.cos(rad);
+            const sine = Math.sin(rad);
+
+            shapeBox.style.left =
+              initialLeft + (cosine - 1) * halfWidthChange - sine * halfHeightChange + "px";
+            shapeBox.style.top =
+              initialTop + sine * halfWidthChange + (cosine - 1) * halfHeightChange + "px";
             shapeBox.style.width = newW + "px";
             shapeBox.style.height = newH + "px";
             redrawShapeBoxCanvas(shapeBox);
@@ -14325,7 +14670,7 @@
 
         canvasWrapper.appendChild(shapeBox);
         redrawShapeBoxCanvas(shapeBox);
-        setShapeFocus();
+        if (data.focus !== false) setShapeFocus();
       }
 
       const freehandCanvas = document.getElementById("freehand-canvas");
@@ -14334,6 +14679,69 @@
       let isFreehandDrawing = false;
       let currentFreehandPoints = [];
       let freehandRedoStack = [];
+      let freehandPointerId = null;
+      const pencilTool = document.getElementById("tool-pencil");
+      const pencilTools = document.getElementById("pencil-tools");
+      const pencilColor = document.getElementById("pencil-color");
+      const pencilWidth = document.getElementById("pencil-width");
+      const pencilEyedropper = document.getElementById("pencil-eyedropper");
+
+      function pencilSize() {
+        return Math.max(1, Math.min(50, Math.round(Number(pencilWidth.value) || 3)));
+      }
+
+      function setPencilEyedropper(active) {
+        pencilEyedropper.setAttribute("aria-pressed", String(active));
+        pencilEyedropper.classList.toggle("btn-tool-active", active);
+      }
+
+      function setPencilColor(color) {
+        pencilColor.value = color;
+        saveEditorPreference("pencilColor", pencilColor.value);
+        setPencilEyedropper(false);
+      }
+
+      function pickPencilColor(point) {
+        const page = getCurrentPageObject();
+        if (!page) return;
+        if (editorDirtyState.texts) saveDOMTextsToState();
+        if (editorDirtyState.shapes) saveDOMShapesToState();
+        if (editorDirtyState.signatures) saveDOMSignaturesToState();
+        saveDOMStampsToState();
+
+        const sample = document.createElement("canvas");
+        sample.width = sample.height = 1;
+        const ctx = sample.getContext("2d");
+        const x = Math.min(Math.floor(point.x), editorCanvas.width - 1);
+        const y = Math.min(Math.floor(point.y), editorCanvas.height - 1);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, 1, 1);
+        ctx.translate(-x, -y);
+        ctx.drawImage(editorCanvas, 0, 0);
+        renderPageLayers(ctx, page);
+        const rgb = ctx.getImageData(0, 0, 1, 1).data.slice(0, 3);
+        setPencilColor("#" + Array.from(rgb, (value) => value.toString(16).padStart(2, "0")).join(""));
+      }
+
+      pencilTool.onclick = () => {
+        const activate = !isFreehandModeActive;
+        setExclusiveEditorContext("pencil");
+        setFreehandMode(activate);
+      };
+      pencilColor.value = editorPreferences.pencilColor || "#000000";
+      pencilWidth.value = editorPreferences.pencilWidth || 3;
+      pencilColor.onchange = () => setPencilColor(pencilColor.value);
+      pencilWidth.onchange = () => {
+        pencilWidth.value = pencilSize();
+        saveEditorPreference("pencilWidth", pencilSize());
+      };
+      document.getElementById("pencil-black").onclick = () => setPencilColor("#000000");
+      document.getElementById("pencil-white").onclick = () => setPencilColor("#ffffff");
+      pencilEyedropper.onclick = () => {
+        const activate = pencilEyedropper.getAttribute("aria-pressed") !== "true";
+        setPencilEyedropper(activate);
+        if (activate) showToast("Haz clic en un color de la hoja.");
+      };
 
       function getCurrentPageObject() {
         if (currentEdit.fIdx === null || currentEdit.pIdx === null) return null;
@@ -14366,6 +14774,15 @@
       }
 
       function redrawFreehandCanvas(previewPoints = null) {
+        if (previewPoints?.length) {
+          originalRenderShapes(freehandCtx, [{
+            type: "free",
+            points: previewPoints,
+            strokeColor: pencilColor.value,
+            strokeWidth: pencilSize(),
+          }]);
+          return;
+        }
         if (!freehandCtx || !freehandCanvas) return;
 
         freehandCtx.clearRect(
@@ -14389,15 +14806,33 @@
         freeShapes.forEach((shape) => {
           const layerCanvas = document.createElement("canvas");
 
-          layerCanvas.className = "freehand-layer-canvas";
-          layerCanvas.width = freehandCanvas.width;
-          layerCanvas.height = freehandCanvas.height;
+          let left = Infinity;
+          let top = Infinity;
+          let right = -Infinity;
+          let bottom = -Infinity;
+          for (const point of shape.points || []) {
+            left = Math.min(left, point.x);
+            top = Math.min(top, point.y);
+            right = Math.max(right, point.x);
+            bottom = Math.max(bottom, point.y);
+          }
+          if (!Number.isFinite(left)) return;
+          const pad = Math.ceil((shape.strokeWidth || 4) / 2) + 1;
+          left = Math.max(0, Math.floor(left) - pad);
+          top = Math.max(0, Math.floor(top) - pad);
+          right = Math.min(editorCanvas.width, Math.ceil(right) + pad);
+          bottom = Math.min(editorCanvas.height, Math.ceil(bottom) + pad);
+          if (right <= left || bottom <= top) return;
+          const scale = getEditorViewScale();
 
+          layerCanvas.className = "freehand-layer-canvas";
+          layerCanvas.width = right - left;
+          layerCanvas.height = bottom - top;
           layerCanvas.style.position = "absolute";
-          layerCanvas.style.left = "0px";
-          layerCanvas.style.top = "0px";
-          layerCanvas.style.width = freehandCanvas.style.width;
-          layerCanvas.style.height = freehandCanvas.style.height;
+          layerCanvas.style.left = left * scale + "px";
+          layerCanvas.style.top = top * scale + "px";
+          layerCanvas.style.width = layerCanvas.width * scale + "px";
+          layerCanvas.style.height = layerCanvas.height * scale + "px";
           layerCanvas.style.background = "transparent";
           layerCanvas.style.pointerEvents = "none";
 
@@ -14407,30 +14842,13 @@
 
           layerCanvas.style.zIndex = String(LAYER_BASE_Z + order);
 
-          originalRenderShapes(
-            layerCanvas.getContext("2d"),
-            [shape],
-            1
-          );
+          const layerCtx = layerCanvas.getContext("2d");
+          layerCtx.translate(-left, -top);
+          originalRenderShapes(layerCtx, [shape], 1);
 
           canvasWrapper.appendChild(layerCanvas);
         });
 
-        if (previewPoints && previewPoints.length) {
-          renderShapesToCanvasCtx(
-            freehandCtx,
-            [
-              {
-                type: "free",
-                points: previewPoints,
-                strokeColor: editorPreferences.shapeStrokeColor,
-                strokeWidth: Number(editorPreferences.shapeStrokeWidth) || 4,
-                fillColor: "transparent",
-              },
-            ],
-            1,
-          );
-        }
       }
 
       function updateFreehandHistoryButtons() {
@@ -14449,6 +14867,13 @@
 
       function setFreehandMode(active) {
         isFreehandModeActive = !!active;
+        pencilTools.style.display = active ? "flex" : "none";
+        pencilTool.classList.toggle("btn-tool-active", !!active);
+        pencilTool.setAttribute("aria-pressed", String(!!active));
+        if (!active) {
+          clearFreehandPointer();
+          setPencilEyedropper(false);
+        }
 
         freehandCanvas.classList.toggle(
           "freehand-active",
@@ -14495,82 +14920,69 @@
         };
       }
 
+      function clearFreehandPointer() {
+        const id = freehandPointerId;
+        freehandPointerId = null;
+        if (id !== null && freehandCanvas.hasPointerCapture(id)) {
+          freehandCanvas.releasePointerCapture(id);
+        }
+      }
+
       freehandCanvas.addEventListener("pointerdown", (event) => {
-        if (!isFreehandModeActive) return;
+        if (!isFreehandModeActive || freehandPointerId !== null ||
+            !event.isPrimary || event.button !== 0) return;
 
         event.preventDefault();
+        const point = getFreehandPoint(event);
+        if (pencilEyedropper.getAttribute("aria-pressed") === "true") {
+          pickPencilColor(point);
+          return;
+        }
+
         freehandCanvas.setPointerCapture(event.pointerId);
-
+        freehandPointerId = event.pointerId;
         isFreehandDrawing = true;
-        currentFreehandPoints = [getFreehandPoint(event)];
-
+        currentFreehandPoints = [point];
         redrawFreehandCanvas(currentFreehandPoints);
       });
 
       freehandCanvas.addEventListener("pointermove", (event) => {
-        if (!isFreehandModeActive || !isFreehandDrawing) return;
-
-        event.preventDefault();
-
-        const point = getFreehandPoint(event);
-        const previous =
-          currentFreehandPoints[currentFreehandPoints.length - 1];
-
-        if (
-          previous &&
-          Math.hypot(
-            point.x - previous.x,
-            point.y - previous.y,
-          ) < 1.5
-        ) {
+        if (!isFreehandDrawing || event.pointerId !== freehandPointerId) return;
+        if (event.pointerType === "mouse" && !(event.buttons & 1)) {
+          finishFreehandStroke(true);
           return;
         }
 
+        const point = getFreehandPoint(event);
+        const previous = currentFreehandPoints.at(-1);
+        if (Math.hypot(point.x - previous.x, point.y - previous.y) < 0.75) return;
         currentFreehandPoints.push(point);
-        redrawFreehandCanvas(currentFreehandPoints);
+        redrawFreehandCanvas([previous, point]);
       });
 
-      function finishFreehandStroke(event) {
-        if (!isFreehandModeActive || !isFreehandDrawing) return;
+      function finishFreehandStroke(commit, event) {
+        if (!isFreehandDrawing || (event && event.pointerId !== freehandPointerId)) return;
 
         isFreehandDrawing = false;
-
-        if (
-          event &&
-          freehandCanvas.hasPointerCapture(event.pointerId)
-        ) {
-          freehandCanvas.releasePointerCapture(event.pointerId);
-        }
-
+        clearFreehandPointer();
         const pageObj = getCurrentPageObject();
-
-        if (pageObj && currentFreehandPoints.length > 0) {
-          if (!Array.isArray(pageObj.shapes)) {
-            pageObj.shapes = [];
+        if (commit && pageObj) {
+          if (event) {
+            const point = getFreehandPoint(event);
+            const previous = currentFreehandPoints.at(-1);
+            if (point.x !== previous.x || point.y !== previous.y) {
+              currentFreehandPoints.push(point);
+            }
           }
-
-          pageObj.shapes.push({
-            id:
-              "free_" +
-              Date.now() +
-              "_" +
-              Math.random().toString(36).slice(2, 7),
+          (pageObj.shapes ||= []).push({
+            id: "free_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
             type: "free",
-            points: currentFreehandPoints.map((point) => ({
-              x: point.x,
-              y: point.y,
-            })),
-            strokeColor: editorPreferences.shapeStrokeColor,
-            strokeWidth: Number(editorPreferences.shapeStrokeWidth) || 4,
+            points: currentFreehandPoints,
+            strokeColor: pencilColor.value,
+            strokeWidth: pencilSize(),
             fillColor: "transparent",
-            rotation: 0,
-            x: 0,
-            y: 0,
-            width: 0,
-            height: 0,
             layerOrder: getNextLayerOrder(),
           });
-
           freehandRedoStack = [];
         }
 
@@ -14579,15 +14991,10 @@
         updateFreehandHistoryButtons();
       }
 
-      freehandCanvas.addEventListener(
-        "pointerup",
-        finishFreehandStroke,
-      );
-
-      freehandCanvas.addEventListener(
-        "pointercancel",
-        finishFreehandStroke,
-      );
+      freehandCanvas.addEventListener("pointerup", (event) => finishFreehandStroke(true, event));
+      freehandCanvas.addEventListener("pointercancel", (event) => finishFreehandStroke(false, event));
+      freehandCanvas.addEventListener("lostpointercapture", (event) => finishFreehandStroke(false, event));
+      window.addEventListener("blur", () => finishFreehandStroke(false));
 
       function undoFreehandStroke() {
         const pageObj = getCurrentPageObject();
@@ -14623,243 +15030,128 @@
       }
 
       function initializeEditorToolbarLayout() {
-        const toolbar = document.querySelector(
-          "#editor-modal .modal-toolbar",
-        );
-
-        if (
-          !toolbar ||
-          document.getElementById("editor-tool-options-row")
-        ) {
-          return;
-        }
-
+        const toolbar = editorModal.querySelector(".modal-toolbar");
+        if (!toolbar || document.getElementById("editor-tool-options-row")) return;
         toolbar.classList.add("editor-toolbar-main");
 
-        const editorZoomSlider = document.getElementById(
-          "editor-zoom-slider",
-        );
+        const showIcon = (button, path, label, includeText = false) => {
+          button.type = "button";
+          button.title = label;
+          button.setAttribute("aria-label", label);
+          button.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"></path></svg>`;
+          if (includeText) {
+            const text = document.createElement("span");
+            text.className = "editor-action-label";
+            text.textContent = label;
+            button.appendChild(text);
+          }
+        };
 
-        const editorZoomControl =
-          editorZoomSlider?.closest(".zoom-control");
+        const primaryActions = document.createElement("div");
+        primaryActions.className = "editor-primary-actions";
+        primaryActions.setAttribute("role", "group");
+        primaryActions.setAttribute("aria-label", "Acciones del editor");
 
-        if (editorZoomControl) {
-          editorZoomControl.classList.add(
-            "editor-zoom-control",
-          );
+        const actions = [
+          ["btn-print-editor-page", "Imprimir", "M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z"],
+          ["btn-save-editor", "Guardar Cambios", "M4 3h13l4 4v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm3 0v6h9V3M7 21v-8h10v8"],
+          ["btn-close-modal", "Cancelar", "m6 6 12 12M18 6 6 18"],
+        ];
+        for (const [id, label, path] of actions) {
+          const button = document.getElementById(id);
+          showIcon(button, path, label, true);
+          primaryActions.appendChild(button);
         }
 
-        const printButton = document.getElementById(
-          "btn-print-editor-page",
-        );
+        const rotationControls = document.createElement("div");
+        rotationControls.id = "editor-rotation-controls";
+        rotationControls.setAttribute("role", "group");
+        rotationControls.setAttribute("aria-label", "Giro de la hoja");
 
-        const saveButton = document.getElementById(
-          "btn-save-editor",
-        );
+        const rotateLeft = document.getElementById("btn-rot-ccw");
+        const rotateRight = document.getElementById("btn-rot-cw");
+        showIcon(rotateLeft, "M3 12a9 9 0 1 0 2.64-6.36L3 8M3 3v5h5", "Girar hoja 90° a la izquierda");
+        showIcon(rotateRight, "M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5", "Girar hoja 90° a la derecha");
+        rotationControls.append(rotateLeft, rotateRight);
 
-        const cancelButton = document.getElementById(
-          "btn-close-modal",
-        );
-
-        let primaryActions = null;
-
-        if (saveButton && cancelButton) {
-          primaryActions = document.createElement("div");
-          primaryActions.className = "editor-primary-actions";
-
-          if (saveButton.parentNode === toolbar) {
-            toolbar.insertBefore(primaryActions, saveButton);
-          } else {
-            toolbar.appendChild(primaryActions);
-          }
-
-          if (printButton) {
-            primaryActions.appendChild(printButton);
-          }
-
-          primaryActions.appendChild(saveButton);
-          primaryActions.appendChild(cancelButton);
-        }
+        const zoom = editorZoomSlider.closest(".zoom-control");
+        zoom.classList.add("editor-zoom-control");
+        const viewControls = document.createElement("div");
+        viewControls.className = "editor-view-controls";
+        zoom.before(viewControls);
+        viewControls.append(rotationControls, zoom);
 
         const optionsRow = document.createElement("div");
         optionsRow.id = "editor-tool-options-row";
         optionsRow.className = "editor-tool-options-row";
 
-        toolbar.appendChild(optionsRow);
-
-        [
-          "text-formatting-tools",
-          "shape-formatting-tools",
-          "filter-tools",
-          "signature-tools",
-          "stamp-tools",
-          "direct-crop-panel",
-        ].forEach((panelId) => {
-          const panel = document.getElementById(panelId);
-
-          if (panel) {
-            optionsRow.appendChild(panel);
-          }
-        });
+        const panels = [
+          "text-formatting-tools", "shape-formatting-tools", "filter-tools",
+          "signature-tools", "stamp-tools", "pencil-tools", "direct-crop-panel",
+        ];
+        for (const id of panels) optionsRow.appendChild(document.getElementById(id));
+        optionsRow.querySelector("#shape-formatting-tools").style.removeProperty("gap");
+        pencilWidth.style.width = optionsRow.querySelector("#shape-stroke-width").style.width;
 
         const historyActions = document.createElement("div");
         historyActions.id = "freehand-history-actions";
         historyActions.className = "freehand-history-actions";
-
         historyActions.innerHTML = `
           <button type="button" id="btn-freehand-undo" class="btn-secondary" title="Deshacer último trazo">↶ Deshacer</button>
           <button type="button" id="btn-freehand-redo" class="btn-secondary" title="Rehacer último trazo">↷ Rehacer</button>
         `;
+        pencilTools.appendChild(historyActions);
+        historyActions.querySelector("#btn-freehand-undo").onclick = undoFreehandStroke;
+        historyActions.querySelector("#btn-freehand-redo").onclick = redoFreehandStroke;
 
-        const shapeTools = document.getElementById(
-          "shape-formatting-tools",
-        );
+        editorToast.setAttribute("role", "status");
+        toolbar.parentElement.appendChild(editorToast);
 
-        if (shapeTools) {
-          shapeTools.appendChild(historyActions);
+        const mainTools = document.createElement("div");
+        mainTools.className = "editor-main-tools";
+        mainTools.append(...toolbar.children);
+        toolbar.append(mainTools, primaryActions, optionsRow);
+
+        let layoutFrame = null;
+        const scheduleToolbarLayout = () => {
+          if (layoutFrame !== null) return;
+          layoutFrame = requestAnimationFrame(() => {
+            layoutFrame = null;
+            optionsRow.classList.toggle("has-active-panel", Array.from(optionsRow.children).some(
+              (panel) => getComputedStyle(panel).display !== "none",
+            ));
+
+            if (!toolbar.clientWidth) return;
+            primaryActions.classList.remove("icons-only");
+            const visible = Array.from(mainTools.children).filter((control) => control.getClientRects().length);
+            const first = visible[0]?.getBoundingClientRect();
+            const wraps = first && visible.some((control) => control.getBoundingClientRect().top >= first.bottom);
+            primaryActions.classList.toggle("icons-only", Boolean(wraps));
+          });
+        };
+
+        const observer = new MutationObserver(scheduleToolbarLayout);
+        for (const control of [...optionsRow.children, ...mainTools.children]) {
+          observer.observe(control, { attributes: true, attributeFilter: ["style", "class"] });
         }
+        new ResizeObserver(scheduleToolbarLayout).observe(toolbar.parentElement);
+        window.addEventListener("resize", scheduleToolbarLayout);
+        scheduleToolbarLayout();
 
-        document.getElementById("btn-freehand-undo").onclick =
-          undoFreehandStroke;
-
-        document.getElementById("btn-freehand-redo").onclick =
-          redoFreehandStroke;
-
-        let toolbarLayoutFrame = null;
-
-        const detectPrimaryActionsWrap = () => {
-          if (!primaryActions || !toolbar) return;
-
-          const optionsWasVisible = optionsRow.classList.contains(
-            "has-active-panel",
-          );
-
-          /*
-           * Se ocultan momentáneamente las subherramientas para medir
-           * dónde estarían las acciones sin que el panel influya.
-           */
-          optionsRow.classList.remove("has-active-panel");
-
-          const firstMainControl = Array.from(toolbar.children).find(
-            (element) =>
-              element !== optionsRow &&
-              element !== primaryActions &&
-              getComputedStyle(element).display !== "none",
-          );
-
-          if (firstMainControl) {
-            const firstTop = Math.round(
-              firstMainControl.getBoundingClientRect().top,
-            );
-
-            const actionsTop = Math.round(
-              primaryActions.getBoundingClientRect().top,
-            );
-
-            toolbar.classList.toggle(
-              "actions-wrapped",
-              actionsTop > firstTop + 5,
-            );
-          } else {
-            toolbar.classList.remove("actions-wrapped");
-          }
-
-          if (optionsWasVisible) {
-            optionsRow.classList.add("has-active-panel");
-          }
+        const contexts = {
+          "tool-reader-mode": "reader",
+          "tool-text": "text",
+          "tool-shape": "shape",
+          "tool-filter": "filter",
+          "tool-crop": "crop",
+          "tool-direct-crop": "direct-crop",
+          "tool-signature": "signature",
+          "tool-stamp": "stamp",
         };
-
-        const refreshOptionsRow = () => {
-          const hasVisiblePanel = Array.from(
-            optionsRow.children,
-          ).some(
-            (child) =>
-              getComputedStyle(child).display !== "none",
-          );
-
-          /*
-           * Primero se revisa si las acciones ya estaban abajo.
-           * Después se muestra la fila de subherramientas.
-           */
-          optionsRow.classList.remove("has-active-panel");
-          detectPrimaryActionsWrap();
-
-          optionsRow.classList.toggle(
-            "has-active-panel",
-            hasVisiblePanel,
-          );
-        };
-
-        const scheduleToolbarLayoutRefresh = () => {
-          if (toolbarLayoutFrame !== null) {
-            cancelAnimationFrame(toolbarLayoutFrame);
-          }
-
-          toolbarLayoutFrame = requestAnimationFrame(() => {
-            toolbarLayoutFrame = null;
-            refreshOptionsRow();
-          });
-        };
-
-        const observer = new MutationObserver(
-          scheduleToolbarLayoutRefresh,
-        );
-
-        Array.from(optionsRow.children).forEach((child) => {
-          observer.observe(child, {
-            attributes: true,
-            attributeFilter: ["style", "class"],
-          });
-        });
-
-        window.addEventListener(
-          "resize",
-          scheduleToolbarLayoutRefresh,
-        );
-
-        scheduleToolbarLayoutRefresh();
-
-        const toolButtons = [
-          "tool-reader-mode",
-          "tool-text",
-          "tool-shape",
-          "tool-filter",
-          "tool-crop",
-          "tool-direct-crop",
-          "tool-signature",
-          "tool-stamp",
-        ];
-
-        toolbar.addEventListener(
-          "click",
-          (event) => {
-            const clickedButton =
-              event.target.closest("button");
-
-            if (
-              !clickedButton ||
-              !toolButtons.includes(clickedButton.id)
-            ) {
-              return;
-            }
-
-            const contextByButton = {
-              "tool-reader-mode": "reader",
-              "tool-text": "text",
-              "tool-shape": "shape",
-              "tool-filter": "filter",
-              "tool-crop": "crop",
-              "tool-direct-crop": "direct-crop",
-              "tool-signature": "signature",
-              "tool-stamp": "stamp",
-            };
-
-            setExclusiveEditorContext(
-              contextByButton[clickedButton.id] || null,
-            );
-          },
-          true,
-        );
+        toolbar.addEventListener("click", (event) => {
+          const context = contexts[event.target.closest("button")?.id];
+          if (context) setExclusiveEditorContext(context);
+        }, true);
       }
 
       initializeEditorToolbarLayout();
@@ -15062,20 +15354,11 @@
             }
 
             if (val === "free") {
-              if (currentActionShape) {
+              if (currentActionShape?.dataset.initialPlaceholder === "true") {
                 currentActionShape.remove();
               }
-
-              activeShapeBox = null;
+              setExclusiveEditorContext("pencil");
               setFreehandMode(true);
-              toolShapeBtn?.classList.add("btn-tool-active");
-
-              if (shapeFormattingTools) {
-                shapeFormattingTools.style.display = "flex";
-              }
-
-              resizeFreehandCanvas();
-              redrawFreehandCanvas();
               return;
             }
 
@@ -15821,6 +16104,8 @@
           contrast: pageObj.contrast
         };
 
+        freehandRedoStack = [];
+        setFreehandMode(false);
         readerModeOriginalState = cloneReaderModeState(pageObj);
 
         clearReaderFieldsDOM();
@@ -16597,206 +16882,177 @@
       const cropOverlay = document.getElementById("crop-overlay");
       const btnConfirmCrop = document.getElementById("btn-confirm-crop");
       const btnCancelCrop = document.getElementById("btn-cancel-crop");
-      let cropSelectionCoords = { x: 0, y: 0, w: 0, h: 0 };
+      let cropSelectionCoords = null;
+      let cropGesture = null;
 
-      function updateCropFloatingBarPosition() {
-        const floatingBar =
-          cropOverlay.querySelector(".crop-floating-bar");
+      function paintCropOverlay() {
+        if (!cropSelectionCoords) return;
 
-        if (
-          !floatingBar ||
-          cropOverlay.style.display === "none"
-        ) {
-          return;
-        }
+        const { x, y, w, h } = cropSelectionCoords;
+        const rect = editorCanvas.getBoundingClientRect();
+        const scaleX = rect.width / editorCanvas.width;
+        const scaleY = rect.height / editorCanvas.height;
 
-        floatingBar.classList.remove(
-          "place-left",
-          "place-right",
-        );
+        cropOverlay.style.display = "block";
+        cropOverlay.classList.toggle("is-selecting", cropGesture !== null);
+        cropOverlay.style.left = x * scaleX + "px";
+        cropOverlay.style.top = y * scaleY + "px";
+        cropOverlay.style.width = w * scaleX + "px";
+        cropOverlay.style.height = h * scaleY + "px";
 
-        const overlayTop =
-          parseFloat(cropOverlay.style.top) || 0;
+        if (cropGesture) return;
 
-        const overlayLeft =
-          parseFloat(cropOverlay.style.left) || 0;
+        const bar = cropOverlay.querySelector(".crop-floating-bar");
+        bar.classList.remove("place-left", "place-right", "place-inside");
 
-        const requiredTopSpace =
-          floatingBar.offsetHeight + 10;
+        if (y * scaleY >= bar.offsetHeight + 10) return;
 
-        if (overlayTop >= requiredTopSpace) {
-          return;
-        }
-
-        const requiredLeftSpace =
-          floatingBar.offsetWidth + 10;
-
-        if (overlayLeft >= requiredLeftSpace) {
-          floatingBar.classList.add("place-left");
+        const barWidth = bar.offsetWidth + 10;
+        if (x * scaleX >= barWidth) {
+          bar.classList.add("place-left");
+        } else if (rect.width - (x + w) * scaleX >= barWidth) {
+          bar.classList.add("place-right");
         } else {
-          floatingBar.classList.add("place-right");
+          bar.classList.add("place-inside");
+        }
+      }
+
+      function getCropPoint(event) {
+        const rect = editorCanvas.getBoundingClientRect();
+        const ratioX = (event.clientX - rect.left) / rect.width;
+        const ratioY = (event.clientY - rect.top) / rect.height;
+
+        return {
+          x: Math.round(Math.max(0, Math.min(1, ratioX)) * editorCanvas.width),
+          y: Math.round(Math.max(0, Math.min(1, ratioY)) * editorCanvas.height),
+        };
+      }
+
+      function updateCropSelection(point) {
+        const { origin } = cropGesture;
+        cropSelectionCoords = {
+          x: Math.min(origin.x, point.x),
+          y: Math.min(origin.y, point.y),
+          w: Math.abs(origin.x - point.x),
+          h: Math.abs(origin.y - point.y),
+        };
+        paintCropOverlay();
+      }
+
+      function releaseCropPointer() {
+        if (!cropGesture) return;
+
+        const { pointerId } = cropGesture;
+        cropGesture = null;
+        if (editorCanvas.hasPointerCapture(pointerId)) {
+          editorCanvas.releasePointerCapture(pointerId);
         }
       }
 
       function hideCropOverlay() {
+        releaseCropPointer();
+        cropSelectionCoords = null;
         cropOverlay.style.display = "none";
-
-        const floatingBar =
-          cropOverlay.querySelector(".crop-floating-bar");
-
-        if (floatingBar) {
-          floatingBar.classList.remove(
-            "place-left",
-            "place-right",
-          );
-        }
-
-        cropSelectionCoords = { x: 0, y: 0, w: 0, h: 0 };
       }
 
-      editorCanvas.addEventListener("mousedown", (e) => {
-        if (!isCropToolActive) return;
-        if (e.target.closest(".interactive-text-box")) return;
-
-        const rect = editorCanvas.getBoundingClientRect();
-        startX = e.clientX - rect.left;
-        startY = e.clientY - rect.top;
-        isSelecting = true;
-
-        cropOverlay.style.display = "block";
-        cropOverlay.style.left = startX + "px";
-        cropOverlay.style.top = startY + "px";
-        cropOverlay.style.width = "0px";
-        cropOverlay.style.height = "0px";
-
-        requestAnimationFrame(
-          updateCropFloatingBarPosition,
-        );
-      });
-
-      editorCanvas.addEventListener("mousemove", (e) => {
-        if (!isSelecting) return;
-        const rect = editorCanvas.getBoundingClientRect();
-        const currentX = e.clientX - rect.left;
-        const currentY = e.clientY - rect.top;
-
-        const x = Math.min(startX, currentX);
-        const y = Math.min(startY, currentY);
-        const w = Math.abs(currentX - startX);
-        const h = Math.abs(currentY - startY);
-
-        cropOverlay.style.left = x + "px";
-        cropOverlay.style.top = y + "px";
-        cropOverlay.style.width = w + "px";
-        cropOverlay.style.height = h + "px";
-
-        updateCropFloatingBarPosition();
-      });
-
-      editorCanvas.addEventListener("mouseup", () => {
-        if (!isSelecting) return;
-        isSelecting = false;
-
-        updateCropFloatingBarPosition();
-
-        const rect = editorCanvas.getBoundingClientRect();
-        const scaleX = editorCanvas.width / rect.width;
-        const scaleY = editorCanvas.height / rect.height;
-
-        const domX = parseFloat(cropOverlay.style.left);
-        const domY = parseFloat(cropOverlay.style.top);
-        const domW = parseFloat(cropOverlay.style.width);
-        const domH = parseFloat(cropOverlay.style.height);
-
-        if (domW < 15 || domH < 15) {
-          hideCropOverlay();
-          return;
-        }
-
-        cropSelectionCoords = {
-          x: domX * scaleX,
-          y: domY * scaleY,
-          w: domW * scaleX,
-          h: domH * scaleY,
-        };
-      });
-
-      btnCancelCrop.onclick = (e) => {
-        e.stopPropagation();
-        hideCropOverlay();
-      };
-
-      // Procesar Recorte al presionar "Recortar" en la barra flotante del recuadro
-      btnConfirmCrop.onclick = async (e) => {
-        e.stopPropagation();
+      function finishCropSelection() {
+        releaseCropPointer();
         if (cropSelectionCoords.w < 10 || cropSelectionCoords.h < 10) {
-          showToast("El área seleccionada es demasiado pequeña.");
           hideCropOverlay();
           return;
         }
+        paintCropOverlay();
+      }
 
-        saveDOMTextsToState();
+      editorCanvas.addEventListener("pointerdown", (event) => {
+        if (!isCropToolActive || cropGesture || event.button !== 0) return;
 
-        const tempCanvas = document.createElement("canvas");
-        tempCanvas.width = editorCanvas.width;
-        tempCanvas.height = editorCanvas.height;
-        const tempCtx = tempCanvas.getContext("2d");
+        event.preventDefault();
+        const origin = getCropPoint(event);
+        editorCanvas.setPointerCapture(event.pointerId);
+        cropGesture = { pointerId: event.pointerId, origin };
+        updateCropSelection(origin);
+      });
 
-        const sourcePage =
-          appFiles[currentEdit.fIdx].pages[currentEdit.pIdx];
+      editorCanvas.addEventListener("pointermove", (event) => {
+        if (cropGesture?.pointerId !== event.pointerId) return;
 
-        tempCtx.drawImage(sourcePage.canvas, 0, 0);
-        renderShapesToCanvasCtx(
-          tempCtx,
-          sourcePage.shapes,
-          1,
-        );
-        renderSignaturesToCanvasCtx(
-          tempCtx,
-          sourcePage.signatures,
-          1,
-        );
-        await ensureStampImagesReady(sourcePage.texts);
-        renderTextsToCanvasCtx(
-          tempCtx,
-          sourcePage.texts,
-          1,
-        );
-
-        const cropCanvas = document.createElement("canvas");
-        cropCanvas.width = cropSelectionCoords.w;
-        cropCanvas.height = cropSelectionCoords.h;
-        const cropCtx = cropCanvas.getContext("2d");
-        cropCtx.drawImage(
-          tempCanvas,
-          cropSelectionCoords.x,
-          cropSelectionCoords.y,
-          cropSelectionCoords.w,
-          cropSelectionCoords.h,
-          0,
-          0,
-          cropSelectionCoords.w,
-          cropSelectionCoords.h,
-        );
-
-        // Hacer transparente el fondo blanco del recorte
-        const imgData = cropCtx.getImageData(
-          0,
-          0,
-          cropCanvas.width,
-          cropCanvas.height,
-        );
-        const data = imgData.data;
-        for (let i = 0; i < data.length; i += 4) {
-          if (data[i] > 220 && data[i + 1] > 220 && data[i + 2] > 220) {
-            data[i + 3] = 0;
-          }
+        if (!(event.buttons & 1)) {
+          finishCropSelection();
+          return;
         }
-        cropCtx.putImageData(imgData, 0, 0);
+        updateCropSelection(getCropPoint(event));
+      });
 
-        toggleCropTool(false);
-        editorModal.style.display = "none";
-        openPlacementModal(cropCanvas);
+      editorCanvas.addEventListener("pointerup", (event) => {
+        if (cropGesture?.pointerId !== event.pointerId) return;
+
+        updateCropSelection(getCropPoint(event));
+        finishCropSelection();
+      });
+
+      for (const eventName of ["pointercancel", "lostpointercapture"]) {
+        editorCanvas.addEventListener(eventName, (event) => {
+          if (cropGesture?.pointerId === event.pointerId) hideCropOverlay();
+        });
+      }
+
+      window.addEventListener("blur", () => {
+        if (cropGesture) hideCropOverlay();
+      });
+
+      btnCancelCrop.onclick = hideCropOverlay;
+
+      btnConfirmCrop.onclick = async (event) => {
+        event.stopPropagation();
+        if (!cropSelectionCoords || cropGesture || btnConfirmCrop.disabled) return;
+
+        const selection = cropSelectionCoords;
+        const sourcePage = getCurrentPageObject();
+        if (!sourcePage) return;
+
+        if (editorDirtyState.texts) saveDOMTextsToState();
+        if (editorDirtyState.shapes) saveDOMShapesToState();
+        if (editorDirtyState.signatures) saveDOMSignaturesToState();
+        if (editorDirtyState.reader) saveReaderFieldsToState();
+        saveDOMStampsToState();
+
+        btnConfirmCrop.disabled = true;
+        try {
+          await preparePdfLayerImages(sourcePage);
+
+          if (!isCropToolActive || cropSelectionCoords !== selection ||
+              getCurrentPageObject() !== sourcePage) return;
+
+          const { x, y, w, h } = selection;
+          const cropCanvas = document.createElement("canvas");
+          cropCanvas.width = w;
+          cropCanvas.height = h;
+          const cropCtx = cropCanvas.getContext("2d");
+          cropCtx.drawImage(sourcePage.canvas, x, y, w, h, 0, 0, w, h);
+          cropCtx.save();
+          cropCtx.translate(-x, -y);
+          renderPageLayers(cropCtx, sourcePage, 1);
+          cropCtx.restore();
+
+          const imgData = cropCtx.getImageData(0, 0, w, h);
+          const data = imgData.data;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i] > 220 && data[i + 1] > 220 && data[i + 2] > 220) {
+              data[i + 3] = 0;
+            }
+          }
+          cropCtx.putImageData(imgData, 0, 0);
+
+          toggleCropTool(false);
+          editorModal.style.display = "none";
+          openPlacementModal(cropCanvas);
+        } catch (error) {
+          console.error("Error al preparar la captura", error);
+          showToast("No fue posible preparar la captura. Inténtalo de nuevo.");
+        } finally {
+          btnConfirmCrop.disabled = false;
+        }
       };
 
       // Estado de la herramienta de perspectiva.
@@ -16817,11 +17073,9 @@
 
       // Activar / desactivar la herramienta de captura rectangular.
       document.getElementById("tool-crop").onclick = () => {
-        if (isDirectCropActive) {
-          stopDirectCrop();
-        }
-
-        toggleCropTool();
+        const activate = !isCropToolActive;
+        if (activate) setExclusiveEditorContext("crop");
+        toggleCropTool(activate);
       };
 
       // --- LÓGICA DE RECORTAR Y ENDEREZAR HOJA COMPLETA ---
@@ -18038,34 +18292,188 @@
       document.getElementById("btn-rot-cw").onclick = () =>
         rotatePageCanvas(90);
 
-      function rotatePageCanvas(deg) {
-        const pageObj = appFiles[currentEdit.fIdx].pages[currentEdit.pIdx];
-        const srcCanvas = pageObj.canvas;
+      function rotatePageAndLayers(pageObj, degrees) {
+        const { width, height } = pageObj.canvas;
+        const right = degrees > 0;
+        const turnPoint = (x, y) => right
+          ? { x: height - y, y: x }
+          : { x: y, y: width - x };
 
-        const tempCanvas = document.createElement("canvas");
-        if (Math.abs(deg) === 90 || Math.abs(deg) === 270) {
-          tempCanvas.width = srcCanvas.height;
-          tempCanvas.height = srcCanvas.width;
-        } else {
-          tempCanvas.width = srcCanvas.width;
-          tempCanvas.height = srcCanvas.height;
+        const turnBox = (item, boxWidth, boxHeight) => {
+          const center = turnPoint(item.x + boxWidth / 2, item.y + boxHeight / 2);
+          const angle = ((Number(item.rotation) || 0) + degrees + 360) % 360;
+          return {
+            ...item,
+            x: center.x - boxWidth / 2,
+            y: center.y - boxHeight / 2,
+            rotation: angle > 180 ? angle - 360 : angle,
+          };
+        };
+
+        const turnCanvas = (original) => {
+          const rotated = document.createElement("canvas");
+          rotated.width = original.height;
+          rotated.height = original.width;
+          const ctx = rotated.getContext("2d");
+          ctx.translate(right ? rotated.width : 0, right ? 0 : rotated.height);
+          ctx.rotate(degrees * Math.PI / 180);
+          ctx.drawImage(original, 0, 0);
+          return rotated;
+        };
+
+        const turnText = (item) => {
+          if (item.isStamp) return turnBox(item, item.width, item.height);
+
+          let boxWidth = item.boxWidth;
+          let boxHeight = item.boxHeight;
+          if (!(boxWidth > 0 && boxHeight > 0)) {
+            const ctx = pageObj.canvas.getContext("2d");
+            const fontSize = Number(item.fontSize) || 24;
+            const lines = String(item.text || "").replace(/\r\n?/g, "\n").split("\n");
+            ctx.save();
+            ctx.font = `${fontSize}px "${item.fontFamily || "Arial"}", sans-serif`;
+            boxWidth = boxWidth > 0 ? boxWidth : lines.reduce(
+              (max, line) => Math.max(max, ctx.measureText(line || " ").width + 16),
+              80,
+            );
+            ctx.restore();
+            boxHeight = boxHeight > 0
+              ? boxHeight
+              : lines.length * (item.lineHeight || fontSize * 1.2) + 8;
+          }
+          return turnBox({ ...item, boxWidth, boxHeight }, boxWidth, boxHeight);
+        };
+
+        pageObj.shapes = (pageObj.shapes || []).map((shape) => {
+          if (shape.type === "free") {
+            return {
+              ...shape,
+              points: (shape.points || []).map(({ x, y }) => turnPoint(x, y)),
+            };
+          }
+          if (shape.type === "line") {
+            const start = turnPoint(shape.x, shape.y);
+            const end = turnPoint(shape.x + shape.width, shape.y + shape.height);
+            return { ...shape, ...start, width: end.x - start.x, height: end.y - start.y };
+          }
+          return turnBox(shape, shape.width, shape.height);
+        });
+
+        pageObj.signatures = (pageObj.signatures || []).map(
+          (item) => turnBox(item, item.width, item.height),
+        );
+        pageObj.texts = (pageObj.texts || []).map(
+          (item) => item.isReaderField ? item : turnText(item),
+        );
+        pageObj.annotations = (pageObj.annotations || []).map(
+          (ann) => turnBox(ann, ann.width, ann.height),
+        );
+        pageObj.canvas = turnCanvas(pageObj.canvas);
+        if (pageObj.originalCanvas) pageObj.originalCanvas = turnCanvas(pageObj.originalCanvas);
+        [pageObj.pdfWidthPt, pageObj.pdfHeightPt] = [pageObj.pdfHeightPt, pageObj.pdfWidthPt];
+
+        syncReaderAnnotationsToTextState(pageObj);
+        registerPdfRotation(pageObj, degrees);
+      }
+
+      function rotatePageCanvas(deg) {
+        const pageObj = getCurrentPageObject();
+        if (!pageObj || document.getElementById("btn-apply-direct-crop").disabled) return;
+
+        hideCropOverlay();
+        finishFreehandStroke(true);
+        if (editorDirtyState.texts) saveDOMTextsToState();
+        if (editorDirtyState.shapes) saveDOMShapesToState();
+        if (editorDirtyState.signatures) saveDOMSignaturesToState();
+        if (editorDirtyState.reader) saveReaderFieldsToState();
+        saveDOMStampsToState();
+
+        if (editorPageBackup && !Object.hasOwn(editorPageBackup, "pdfWidthPt")) {
+          editorPageBackup.pdfWidthPt = pageObj.pdfWidthPt;
+          editorPageBackup.pdfHeightPt = pageObj.pdfHeightPt;
         }
 
-        const ctx = tempCanvas.getContext("2d");
-        ctx.translate(tempCanvas.width / 2, tempCanvas.height / 2);
-        ctx.rotate((deg * Math.PI) / 180);
-        ctx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2);
+        rotatePageAndLayers(pageObj, deg);
+        freehandRedoStack = [];
+        updateFreehandHistoryButtons();
+        editorCanvas.width = pageObj.canvas.width;
+        editorCanvas.height = pageObj.canvas.height;
 
-        pageObj.canvas = tempCanvas;
-        registerPdfRotation(pageObj, deg);
-        editorCanvas.width = tempCanvas.width;
-        editorCanvas.height = tempCanvas.height;
-
-        const fitPercent = parseInt(editorZoomSlider.value) || 50;
-        applyEditorZoom(fitPercent);
+        const fitPercent = parseInt(editorZoomSlider.value, 10) || 50;
+        applyEditorZoom(fitPercent, true);
         redrawEditorCanvasBase();
         if (isDirectCropActive) startDirectCrop();
       }
+
+      function visitEditorTextBoxes(visit) {
+        const items = new Map((getCurrentPageObject()?.texts || []).map(
+          (item) => [String(item.id), item],
+        ));
+        canvasWrapper.querySelectorAll(".interactive-text-box").forEach((box) => {
+          const item = items.get(box.dataset.id);
+          if (item) visit(box, item);
+        });
+      }
+
+      const saveTextBoxState = saveDOMTextsToState;
+      saveDOMTextsToState = function() {
+        saveTextBoxState();
+        const scale = getEditorViewScale();
+        visitEditorTextBoxes((box, item) => {
+          item.boxWidth = parseFloat(box.style.width) / scale;
+          item.boxHeight = parseFloat(box.style.height) / scale;
+        });
+      };
+
+      const loadTextBoxState = loadStateTextsToDOM;
+      loadStateTextsToDOM = function() {
+        loadTextBoxState();
+        const scale = getEditorViewScale();
+        const pageRect = editorCanvas.getBoundingClientRect();
+        visitEditorTextBoxes((box, item) => {
+          if (item.boxWidth > 0) box.style.width = item.boxWidth * scale + "px";
+          if (item.boxHeight > 0) box.style.height = item.boxHeight * scale + "px";
+          const rect = box.getBoundingClientRect();
+          box.classList.toggle("out-of-bounds", rect.left < pageRect.left ||
+            rect.top < pageRect.top || rect.right > pageRect.right || rect.bottom > pageRect.bottom);
+        });
+      };
+
+      const syncReaderText = syncReaderAnnotationsToTextState;
+      syncReaderAnnotationsToTextState = function(pageObj) {
+        syncReaderText(pageObj);
+        const fields = new Map((pageObj?.annotations || []).map((ann) => [ann.id, ann]));
+        (pageObj?.texts || []).forEach((item) => {
+          const ann = item.isReaderField && fields.get(item.annId);
+          if (!ann) return;
+
+          const needsRotation = !!ann.rotation;
+          Object.assign(item, {
+            rotation: ann.rotation || undefined,
+            positionMode: needsRotation ? "box-origin" : undefined,
+            boxWidth: needsRotation ? ann.width : undefined,
+            boxHeight: needsRotation ? ann.height : undefined,
+            contentOffsetX: needsRotation ? item.x - ann.x : undefined,
+            contentOffsetY: needsRotation ? item.y - ann.y : undefined,
+          });
+          if (needsRotation) {
+            item.x = ann.x;
+            item.y = ann.y;
+          }
+        });
+      };
+
+      const drawReaderFields = renderReaderModeFields;
+      renderReaderModeFields = function() {
+        drawReaderFields();
+        const fields = new Map((getCurrentPageObject()?.annotations || []).map(
+          (ann) => [String(ann.id), ann.rotation || 0],
+        ));
+        canvasWrapper.querySelectorAll(".interactive-reader-field").forEach((field) => {
+          const degrees = fields.get(field.dataset.annId);
+          if (degrees) field.style.transform = `rotate(${degrees}deg)`;
+        });
+      };
 
       // Control de inclinación suave con imán a 0° y botones de paso fino
       function updateRotationAngle(val) {
@@ -20794,6 +21202,7 @@
             width: width,
             height: height,
             dataUrl: box.dataset.dataUrl || canvas.toDataURL("image/png"),
+            rotation: Number(box.dataset.rotation) || 0,
           });
         });
 
@@ -20816,6 +21225,7 @@
             width: item.width * viewScale,
             height: item.height * viewScale,
             dataUrl: item.dataUrl,
+            rotation: item.rotation,
           });
         });
 
@@ -20837,6 +21247,8 @@
         sigBox.className = "interactive-sig-box active";
         sigBox.dataset.id = data.id || Date.now() + Math.random();
         sigBox.dataset.dataUrl = data.dataUrl;
+        sigBox.dataset.rotation = data.rotation || 0;
+        sigBox.style.transform = `rotate(${sigBox.dataset.rotation}deg)`;
 
         sigBox.style.width = data.width + "px";
         sigBox.style.height = data.height + "px";
@@ -20903,31 +21315,37 @@
         });
 
         // Cambiar tamaño de la firma manteniendo proporción
-        let isResizing = false,
-          rStartX,
-          rInitW,
-          rInitH;
         resizeHandle.addEventListener("mousedown", (e) => {
           e.stopPropagation();
-          isResizing = true;
-          rStartX = e.clientX;
-          rInitW = sigBox.offsetWidth;
-          rInitH = sigBox.offsetHeight;
-          const aspect = rInitW / rInitH;
+          const initialWidth = parseFloat(sigBox.style.width);
+          const initialHeight = parseFloat(sigBox.style.height);
+          const initialLeft = parseFloat(sigBox.style.left);
+          const initialTop = parseFloat(sigBox.style.top);
+          const angle = (Number(sigBox.dataset.rotation) || 0) * Math.PI / 180;
+          const cosine = Math.cos(angle);
+          const sine = Math.sin(angle);
 
-          const onRMove = (me) => {
-            if (!isResizing) return;
-            const minSignatureWidth =
-              30 * getEditorViewScale();
-            const newW = Math.max(
-              minSignatureWidth,
-              rInitW + (me.clientX - rStartX),
+          const onRMove = (move) => {
+            if (!(move.buttons & 1)) {
+              onRUp();
+              return;
+            }
+
+            const dx = move.clientX - e.clientX;
+            const dy = move.clientY - e.clientY;
+            const width = Math.max(
+              Math.min(initialWidth, 30 * getEditorViewScale()),
+              initialWidth + dx * cosine + dy * sine,
             );
-            sigBox.style.width = newW + "px";
-            sigBox.style.height = newW / aspect + "px";
+            const height = width * initialHeight / initialWidth;
+            const halfWidth = (width - initialWidth) / 2;
+            const halfHeight = (height - initialHeight) / 2;
+            sigBox.style.left = initialLeft + (cosine - 1) * halfWidth - sine * halfHeight + "px";
+            sigBox.style.top = initialTop + sine * halfWidth + (cosine - 1) * halfHeight + "px";
+            sigBox.style.width = width + "px";
+            sigBox.style.height = height + "px";
           };
           const onRUp = () => {
-            isResizing = false;
             window.removeEventListener("mousemove", onRMove);
             window.removeEventListener("mouseup", onRUp);
           };
@@ -20980,6 +21398,7 @@
       };
 
       document.getElementById("btn-close-modal").onclick = async () => {
+        toggleCropTool(false);
         // Restaurar estado completo desde el backup si existe
         const backup = editorPageBackup;
 
@@ -21002,6 +21421,10 @@
           pageObj.shapes = backup.shapes;
           pageObj.annotations = backup.annotations;
           pageObj.pdfNative = backup.pdfNative;
+          if (Object.hasOwn(backup, "pdfWidthPt")) {
+            pageObj.pdfWidthPt = backup.pdfWidthPt;
+            pageObj.pdfHeightPt = backup.pdfHeightPt;
+          }
           pageObj.filter = backup.filter;
           pageObj.brightness = backup.brightness;
           pageObj.contrast = backup.contrast;
@@ -21201,14 +21624,14 @@
       function clampCropStateToPlacementCanvas() {
         if (!activeCropCanvas) return;
 
-        cropState.width = Math.min(
-          Math.max(30, cropState.width),
-          placementCanvas.width,
+        const maxScale = Math.min(
+          placementCanvas.width / cropState.baseWidth,
+          placementCanvas.height / cropState.baseHeight,
         );
-        cropState.height = Math.min(
-          Math.max(30, cropState.height),
-          placementCanvas.height,
-        );
+        const scale = Math.min(maxScale, cropState.width / cropState.baseWidth);
+        cropState.width = cropState.baseWidth * scale;
+        cropState.height = cropState.baseHeight * scale;
+        scaleSlider.value = Math.round(scale * 100);
 
         cropState.x = Math.max(
           0,
@@ -21438,16 +21861,21 @@
 
           if (appFiles[fIdx] && appFiles[fIdx].pages[pIdx]) {
             const pageObj = appFiles[fIdx].pages[pIdx];
-            const ctx = pageObj.canvas.getContext("2d");
-
-            ctx.drawImage(
-              activeCropCanvas,
-              finalPlacement.x,
-              finalPlacement.y,
-              finalPlacement.width,
-              finalPlacement.height,
-            );
-            markPageCanvasDirty(pageObj);
+            const topLayer = [...(pageObj.shapes || []), ...(pageObj.signatures || []), ...(pageObj.texts || [])]
+              .reduce((order, item) => Math.max(order, Number(item.layerOrder) || 0), 3);
+            const capture = {
+              ...finalPlacement,
+              id: "captura_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8),
+              isStamp: true,
+              stampType: "image",
+              stampName: "Captura",
+              dataUrl: activeCropCanvas.toDataURL("image/png"),
+              opacity: 1,
+              rotation: 0,
+              layerOrder: topLayer + 1,
+            };
+            pageObj.texts = [...(pageObj.texts || []), capture];
+            cacheStampImageSource(capture);
           }
         }
 
