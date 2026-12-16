@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Lion SFAF PDF</title>
     <script>
-      const APP_VERSION = "3.0";
+      const APP_VERSION = "3.5";
       document.addEventListener("DOMContentLoaded", () => {
         document.querySelectorAll("[data-app-version]").forEach((element) => {
           element.textContent = `Versión ${APP_VERSION}`;
@@ -3327,6 +3327,13 @@
             />
             %
           </div>
+          <label class="zoom-control" for="placement-background-select">
+            Fondo:
+            <select id="placement-background-select">
+              <option value="keep">Conservar fondo</option>
+              <option value="remove">Quitar fondo</option>
+            </select>
+          </label>
           <button class="btn-success" id="btn-confirm-placement">
             <svg
               width="14"
@@ -17040,15 +17047,6 @@
           renderPageLayers(cropCtx, sourcePage, 1);
           cropCtx.restore();
 
-          const imgData = cropCtx.getImageData(0, 0, w, h);
-          const data = imgData.data;
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i] > 220 && data[i + 1] > 220 && data[i + 2] > 220) {
-              data[i + 3] = 0;
-            }
-          }
-          cropCtx.putImageData(imgData, 0, 0);
-
           toggleCropTool(false);
           editorModal.style.display = "none";
           openPlacementModal(cropCanvas);
@@ -17059,6 +17057,33 @@
           btnConfirmCrop.disabled = false;
         }
       };
+
+      function createCanvasWithoutLightBackground(source) {
+        const canvas = document.createElement("canvas");
+        canvas.width = source.naturalWidth || source.width;
+        canvas.height = source.naturalHeight || source.height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(source, 0, 0);
+
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const pixels = imageData.data;
+
+        for (let i = 0; i < pixels.length; i += 4) {
+          const darkest = Math.min(pixels[i], pixels[i + 1], pixels[i + 2]);
+          if (darkest <= 200 || pixels[i + 3] === 0) continue;
+
+          const brightest = Math.max(pixels[i], pixels[i + 1], pixels[i + 2]);
+          const lightness = Math.min(1, (darkest - 200) / 20);
+          const neutrality = Math.max(
+            0,
+            Math.min(1, (45 - (brightest - darkest)) / 20),
+          );
+          pixels[i + 3] *= 1 - lightness * neutrality;
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+        return canvas;
+      }
 
       // Estado de la herramienta de perspectiva.
       // Debe declararse antes de cualquier botón que lo consulte.
@@ -19917,6 +19942,7 @@
                 ),
               ),
               dataUrl: box.dataset.dataUrl || "",
+              originalDataUrl: box.dataset.originalDataUrl || "",
             });
           });
 
@@ -19952,6 +19978,7 @@
               opacity:
                 Number.isFinite(item.opacity) ? item.opacity : 0.7,
               dataUrl: item.dataUrl,
+              originalDataUrl: item.originalDataUrl,
             });
           });
 
@@ -20128,17 +20155,72 @@
           stampBox.appendChild(handle),
         );
 
+        const originalDataUrl = data.originalDataUrl || "";
+        stampBox.dataset.originalDataUrl = originalDataUrl;
+
+        const stampId = stampBox.dataset.id;
+        const cacheKey = getStampImageCacheKey({ id: stampId });
+        const drawStampPreview = (source) => {
+          canvas.width = source.naturalWidth || source.width;
+          canvas.height = source.naturalHeight || source.height;
+          canvas.getContext("2d").drawImage(source, 0, 0);
+        };
+
         const img = new Image();
         img.onload = () => {
-          canvas.width = Math.max(1, img.naturalWidth);
-          canvas.height = Math.max(1, img.naturalHeight);
-          const ctx = canvas.getContext("2d");
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0);
+          if (!stampBox.isConnected) return;
+          drawStampPreview(img);
+          stampImageCache[cacheKey] = img;
 
-          stampImageCache[getStampImageCacheKey({
-            id: stampBox.dataset.id,
-          })] = img;
+          if (stampBox.dataset.stampType !== "clipboard-image") return;
+
+          const backgroundSelect = document.createElement("select");
+          backgroundSelect.setAttribute("aria-label", "Fondo de la imagen pegada");
+          backgroundSelect.style.cssText = "padding:2px 6px; font-size:0.75rem; cursor:pointer;";
+          backgroundSelect.onmousedown = (event) => event.stopPropagation();
+          backgroundSelect.add(new Option("Conservar fondo", "keep"));
+          backgroundSelect.add(new Option("Quitar fondo", "remove"));
+          backgroundSelect.value = originalDataUrl ? "remove" : "keep";
+          floatingBar.insertBefore(backgroundSelect, deleteBtn);
+
+          const originalImage = originalDataUrl ? new Image() : img;
+          const originalUrl = originalDataUrl || stampBox.dataset.dataUrl;
+          if (originalDataUrl) {
+            backgroundSelect.disabled = true;
+            originalImage.onload = () => {
+              backgroundSelect.disabled = false;
+            };
+            originalImage.onerror = () => {
+              backgroundSelect.title = "No se pudo cargar la imagen original.";
+            };
+            originalImage.src = originalUrl;
+          }
+
+          backgroundSelect.onchange = () => {
+            const removeBackground = backgroundSelect.value === "remove";
+
+            try {
+              if (removeBackground) {
+                const preview = createCanvasWithoutLightBackground(originalImage);
+                const dataUrl = preview.toDataURL("image/png");
+                drawStampPreview(preview);
+                stampBox.dataset.dataUrl = dataUrl;
+                stampBox.dataset.originalDataUrl = originalUrl;
+                cacheStampImageSource({ id: stampId, dataUrl });
+              } else {
+                drawStampPreview(originalImage);
+                stampBox.dataset.dataUrl = originalUrl;
+                stampBox.dataset.originalDataUrl = "";
+                stampImageCache[cacheKey] = originalImage;
+              }
+
+              saveDOMStampsToState();
+            } catch (error) {
+              console.error("Error al cambiar el fondo de la imagen pegada:", error);
+              backgroundSelect.value = stampBox.dataset.originalDataUrl ? "remove" : "keep";
+              showToast("No se pudo cambiar el fondo de la imagen pegada.");
+            }
+          };
         };
         img.src = stampBox.dataset.dataUrl;
 
@@ -21528,8 +21610,31 @@
         });
       }
 
+      const placementBackgroundSelect = document.getElementById(
+        "placement-background-select",
+      );
+
       function openPlacementModal(cropCanvas) {
         activeCropCanvas = cropCanvas;
+        let transparentCropCanvas = null;
+
+        placementBackgroundSelect.value = "keep";
+        placementBackgroundSelect.onchange = () => {
+          try {
+            if (placementBackgroundSelect.value === "remove") {
+              transparentCropCanvas ??= createCanvasWithoutLightBackground(cropCanvas);
+              activeCropCanvas = transparentCropCanvas;
+            } else {
+              activeCropCanvas = cropCanvas;
+            }
+          } catch (error) {
+            console.error("Error al quitar el fondo de la captura:", error);
+            placementBackgroundSelect.value = "keep";
+            activeCropCanvas = cropCanvas;
+            showGlobalToast("No se pudo quitar el fondo de la captura.");
+          }
+          redrawPlacement();
+        };
 
         // Cargar páginas existentes en el selector desplegable
         targetSelect.innerHTML = "";
@@ -21655,9 +21760,11 @@
       }
 
       function redrawPlacement() {
-        const mode = placementModeSelect.value;
+        if (!activeCropCanvas) return;
 
+        const mode = placementModeSelect.value;
         clampCropStateToPlacementCanvas();
+        placementCtx.clearRect(0, 0, placementCanvas.width, placementCanvas.height);
 
         if (mode === "new" || !targetSelect.value) {
           placementCtx.fillStyle = "#FFFFFF";
@@ -21794,11 +21901,20 @@
         isResizingCrop = false;
       });
 
-      document.getElementById("btn-cancel-placement").onclick = () => {
+      function closePlacementModal() {
+        activeCropCanvas = null;
+        isDraggingCrop = false;
+        isResizingCrop = false;
+        placementBackgroundSelect.onchange = null;
         placementModal.style.display = "none";
-      };
+      }
+
+      document.getElementById("btn-cancel-placement").onclick =
+        closePlacementModal;
 
       document.getElementById("btn-confirm-placement").onclick = () => {
+        if (!activeCropCanvas) return;
+
         const mode = placementModeSelect.value;
 
         clampCropStateToPlacementCanvas();
@@ -21891,11 +22007,7 @@
          */
         editorPageBackup = null;
         readerModeOriginalState = null;
-        activeCropCanvas = null;
-        isDraggingCrop = false;
-        isResizingCrop = false;
-
-        placementModal.style.display = "none";
+        closePlacementModal();
         renderThumbnails();
         saveProjectToLocalStorage();
 
